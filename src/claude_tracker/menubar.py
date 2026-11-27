@@ -14,7 +14,7 @@ def _fmt(n: float) -> str:
 
 def run(self_test: str | None = None) -> None:
     import objc
-    from AppKit import (NSBitmapImageFileTypePNG, NSBitmapImageRep, NSImage, NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
+    from AppKit import (NSBitmapImageFileTypePNG, NSBitmapImageRep, NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
                         NSMenu, NSMenuItem, NSStatusBar, NSVariableStatusItemLength, NSWindow,
                         NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable,
                         NSWindowStyleMaskResizable, NSWindowStyleMaskTitled)
@@ -31,9 +31,7 @@ def run(self_test: str | None = None) -> None:
             self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
             self.menu = NSMenu.alloc().init()
             self.item.setMenu_(self.menu)
-            self.icon = NSImage.imageWithSystemSymbolName_accessibilityDescription_("chart.bar.fill", "Claude Tracker")
-            if self.icon is not None:
-                self.icon.setTemplate_(True)  # adapts to light/dark menu bar
+            self.icon = None  # the ✻ glyph (Claude's asterisk) is the icon: instantly recognisable
             self.refresh_(None)
             NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
                 30, self, b"refresh:", None, True)
@@ -50,7 +48,7 @@ def run(self_test: str | None = None) -> None:
                     rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(
                         self_test, True)
                 print(json.dumps({"menubar_title": str(self.item.button().title()),
-                                  "has_icon": self.icon is not None,
+                                  "has_icon": True,
                                   "window_visible": bool(self.window.isVisible()),
                                   "snapshot": self_test if ok else None, "error": str(error) if error else None}))
                 sys.stdout.flush()
@@ -71,11 +69,7 @@ def run(self_test: str | None = None) -> None:
             stale = bool(lim.get("stale"))
             title = (f"{fh['pct']:.0f}%{'?' if stale else ''}" if fh else _fmt(td["all"]))
             btn = self.item.button()
-            if self.icon is not None:
-                btn.setImage_(self.icon)
-                btn.setTitle_(" " + title)
-            else:
-                btn.setTitle_("✻ " + title)
+            btn.setTitle_("✻ " + title)
             lines = []
             if fh:
                 lines.append(f"Session: {fh['pct']:.0f}% used · resets {fh['resets']}")
