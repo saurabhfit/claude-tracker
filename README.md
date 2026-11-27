@@ -3,6 +3,13 @@
 A Mac menu bar app that shows your **Claude Code** usage: plan limits (session + weekly), tokens, cache hit rate,
 estimated cost, per-day / per-model / per-project breakdowns and recent sessions.
 
+<p>
+  <img src="docs/dashboard.png" alt="Claude Tracker dashboard" width="68%">
+  <img src="docs/popover.png" alt="Claude Tracker menu bar popover" width="28%">
+</p>
+
+<sub>Screenshots use sample data.</sub>
+
 It only reads files on your own Mac (`~/.claude`). **Nothing is sent anywhere**; the dashboard is served on `127.0.0.1`.
 
 ## Install (macOS, needs [uv](https://docs.astral.sh/uv/))
