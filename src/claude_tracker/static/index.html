@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:#faf9f5;--card:#fff;--fg:#1f1e1d;--mut:#76736b;--line:#e8e5dc;--acc:#d97757;--c2:#5b8def;--c3:#4caf8a;--c4:#b08ae0}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1b19;--card:#262522;--fg:#f0eee6;--mut:#9b978c;--line:#383631}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px -apple-system,BlinkMacSystemFont,sans-serif;padding:20px 24px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:12px}
+select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:2fr 1fr;margin-top:12px}.two.even{grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.k{color:var(--mut);font-size:12px}.v{font-size:26px;font-weight:600;margin-top:4px}.s{color:var(--mut);font-size:12px;margin-top:2px}
+h2{font-size:13px;margin:0 0 10px;color:var(--mut);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:12px}td:first-child,th:first-child{text-align:left}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--acc)}
+svg{width:100%;display:block}.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:8px}.leg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.lim{display:grid;grid-template-columns:200px 1fr 90px;align-items:center;gap:6px 16px;margin-bottom:14px}
+.lim .t{font-weight:600}.lim .r{color:var(--mut);font-size:12px;margin-top:2px}.lim .p{text-align:right;color:var(--mut)}
+.track{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.track i{display:block;height:100%;background:var(--c2);border-radius:5px;min-width:6px}
+.track i.hot{background:#e5534b}.note{color:var(--mut);font-size:12px}code{background:var(--line);padding:1px 5px;border-radius:4px}
+.empty{padding:60px;text-align:center;color:var(--mut)}
+@media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.two,.two.even{grid-template-columns:1fr}}
+</style></head><body>
+<header><div><h1>Claude Tracker</h1><div class="sub" id="gen">Loading…</div></div>
+<select id="days"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></header>
+<div id="root"></div>
+<script>
+const $=s=>document.querySelector(s),COL={input:'var(--c2)',output:'var(--acc)',cache_write:'var(--c4)',cache_read:'var(--c3)'};
+const n=x=>x>=1e9?(x/1e9).toFixed(2)+'B':x>=1e6?(x/1e6).toFixed(2)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':''+x;
+const usd=x=>'$'+x.toFixed(x<10?2:0);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function chart(series){
+  const W=700,H=200,p=28,keys=['cache_read','cache_write','input','output'];
+  const tot=d=>keys.reduce((a,k)=>a+d[k],0),max=Math.max(1,...series.map(tot)),bw=(W-p)/series.length;
+  let g='';series.forEach((d,i)=>{let y=H-p;keys.forEach(k=>{const h=d[k]/max*(H-p-8);y-=h;g+=`<rect x="${p+i*bw+1}" y="${y}" width="${Math.max(1,bw-2)}" height="${h}" fill="${COL[k]}" rx="1"><title>${d.date}: ${n(d[k])} ${k.replace('_',' ')}</title></rect>`})});
+  const lab=[0,Math.floor(series.length/2),series.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text x="${p+i*bw}" y="${H-8}" font-size="10" fill="var(--mut)">${series[i].date.slice(5)}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}"><text x="0" y="12" font-size="10" fill="var(--mut)">${n(max)}</text>${g}${lab}</svg>
+  <div class="leg">${[['input','Input'],['output','Output'],['cache_write','Cache write'],['cache_read','Cache read']].map(([k,l])=>`<span><b style="background:${COL[k]}"></b>${l}</span>`).join('')}</div>`;
+}
+function hours(h){const m=Math.max(1,...h);return `<svg viewBox="0 0 240 70">${h.map((v,i)=>`<rect x="${i*10}" y="${60-v/m*55}" width="8" height="${v/m*55}" fill="var(--acc)" rx="1"><title>${i}:00 — ${n(v)}</title></rect>`).join('')}<text x="0" y="69" font-size="8" fill="var(--mut)">0h</text><text x="108" y="69" font-size="8" fill="var(--mut)">12h</text><text x="222" y="69" font-size="8" fill="var(--mut)">23h</text></svg>`}
+function limits(l){
+  if(!l)return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="note">Not connected yet. Run <code>claude-tracker --install-statusline</code> in Terminal, then send any message in Claude Code and your session and weekly limits will appear here.</div></div>`;
+  const row=(w,name,sub)=>w?`<div><div class="t">${name}</div><div class="r">${w.expired?'Window reset':'Resets '+w.resets}</div></div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="p">${Math.round(w.pct)}% used</div>`:'';
+  const age=l.age_s<90?'just now':l.age_s<5400?Math.round(l.age_s/60)+' min ago':Math.round(l.age_s/3600)+' h ago';
+  return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="lim">${row(l.five_hour,'Current session')}${row(l.seven_day,'Weekly · all models')}</div><div class="note">Last updated from Claude Code ${age}. Refreshes whenever Claude Code is active.</div></div>`}
+function rows(list,total){return list.map(m=>`<tr><td>${esc(m.name)}<div class="bar"><i style="width:${total?m.cost/total*100:0}%"></i></div></td><td>${n(m.input+m.output+m.cache_write+m.cache_read)}</td><td>${usd(m.cost)}</td></tr>`).join('')}
+async function load(){
+  const d=await (await fetch('/api/stats?days='+$('#days').value)).json(),t=d.totals;
+  $('#gen').textContent='Updated '+d.generated+' · refreshes every 30s · cost is an API-price estimate';
+  if(!t.messages){$('#root').innerHTML=limits(d.limits)+'<div class="empty">No Claude Code usage found for this period in ~/.claude/projects.</div>';return}
+  $('#root').innerHTML=limits(d.limits)+`
+  <div class="grid kpis">
+   <div class="card"><div class="k">Today</div><div class="v">${n(d.today.all)}</div><div class="s">${usd(d.today.cost)} · ${d.today.messages} msgs</div></div>
+   <div class="card"><div class="k">Total tokens</div><div class="v">${n(t.all)}</div><div class="s">${n(t.input)} in · ${n(t.output)} out</div></div>
+   <div class="card"><div class="k">Estimated cost</div><div class="v">${usd(t.cost)}</div><div class="s">${t.messages} messages · ${t.sessions} sessions</div></div>
+   <div class="card"><div class="k">Cache hit rate</div><div class="v">${(t.cache_hit*100).toFixed(0)}%</div><div class="s">${n(t.cache_read)} tokens read from cache</div></div>
+  </div>
+  <div class="grid two"><div class="card"><h2>Tokens per day</h2>${chart(d.series)}</div>
+   <div class="card"><h2>Activity by hour</h2>${hours(d.hours)}<h2 style="margin-top:18px">By model</h2><table>${rows(d.models,t.cost)}</table></div></div>
+  <div class="grid two even"><div class="card"><h2>Top projects</h2><table><tr><th>Project</th><th>Tokens</th><th>Cost</th></tr>${rows(d.projects,t.cost)}</table></div>
+   <div class="card"><h2>Recent sessions</h2><table><tr><th>Session</th><th>Tokens</th><th>Cost</th></tr>${d.sessions.slice(0,8).map(s=>`<tr><td>${esc(s.project)}<div class="s">${s.start} · ${s.minutes}m</div></td><td>${n(s.tokens)}</td><td>${usd(s.cost)}</td></tr>`).join('')}</table></div></div>`;
+}
+$('#days').onchange=load;load();setInterval(load,30000);
+</script></body></html>
