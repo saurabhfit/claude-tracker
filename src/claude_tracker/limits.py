@@ -7,10 +7,14 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
+
+
+STALE_AFTER_S = 3 * 3600  # no Claude Code activity for this long -> numbers may be out of date
 
 
 def _dir() -> Path:
@@ -53,16 +57,19 @@ def read() -> dict | None:
         raw = json.loads(_file().read_text())
     except (OSError, ValueError):
         return None
-    rl, now = raw.get("rate_limits") or {}, time.time()
-    out: dict = {"age_s": int(now - raw.get("saved_at", now))}
+    if not isinstance(raw, dict) or not isinstance(raw.get("rate_limits"), dict):
+        return None
+    rl, now = raw["rate_limits"], time.time()
+    age = int(now - raw.get("saved_at", now))
+    out: dict = {"age_s": age, "stale": age > STALE_AFTER_S}
     for key, weekly in (("five_hour", False), ("seven_day", True)):
         w = rl.get(key)
-        if not isinstance(w, dict) or w.get("used_percentage") is None:
+        if not isinstance(w, dict) or not isinstance(w.get("used_percentage"), (int, float)):
             continue
         resets, pct = _epoch(w.get("resets_at")), float(w["used_percentage"])
         expired = resets is not None and resets < now  # window rolled over since we last heard
         out[key] = {"pct": 0.0 if expired else pct, "resets": _label(resets, weekly), "expired": expired}
-    return out if len(out) > 1 else None
+    return out if len(out) > 2 else None
 
 
 def statusline() -> None:
@@ -93,7 +100,8 @@ def install_statusline() -> str:
         cfg = json.loads(p.read_text()) if p.exists() else {}
     except ValueError:
         return f"Could not parse {p}; fix it first."
-    cmd = f"{sys.executable} -m claude_tracker --statusline"
+    # Fails silently (exit 0, no output) if claude-tracker was uninstalled, so Claude Code is never broken.
+    cmd = f"{shlex.quote(sys.executable)} -m claude_tracker --statusline 2>/dev/null || true"
     cur = cfg.get("statusLine")
     if cur and "claude_tracker" not in json.dumps(cur):
         return (f"You already have a statusLine in {p}:\n  {cur}\nNot overwriting it. To chain, pipe "

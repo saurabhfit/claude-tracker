@@ -25,7 +25,10 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/api/stats":
             q = parse_qs(u.query)
-            days = int(q.get("days", ["30"])[0])
+            try:
+                days = max(0, min(int(q.get("days", ["30"])[0]), 3650))
+            except ValueError:
+                days = 30
             self._send(json.dumps(compute(days or None)).encode(), "application/json")
         elif u.path in ("/", "/index.html"):
             html = resources.files("claude_tracker").joinpath("static/index.html").read_bytes()

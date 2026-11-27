@@ -51,7 +51,7 @@ def _load_disk() -> None:
         d = json.loads(_cache_path().read_text())
         if d.get("v") == CACHE_VERSION:
             _files.update(d["files"])
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, AttributeError, TypeError):
         pass
 
 
@@ -74,13 +74,13 @@ def _parse_line(line: str, f: Path):
         d = json.loads(line)
     except ValueError:
         return None
-    if d.get("type") != "assistant":
+    if not isinstance(d, dict) or d.get("type") != "assistant":
         return None
-    m = d.get("message") or {}
-    u = m.get("usage")
-    if not u or m.get("model") in (None, "<synthetic>") or "timestamp" not in d:
+    m = d.get("message")
+    u = m.get("usage") if isinstance(m, dict) else None
+    if not isinstance(u, dict) or m.get("model") in (None, "<synthetic>") or "timestamp" not in d:
         return None
-    st = u.get("server_tool_use") or {}
+    st = u.get("server_tool_use") if isinstance(u.get("server_tool_use"), dict) else {}
     return [f"{m.get('id')}:{d.get('requestId')}" if m.get("id") else None,
             d["timestamp"], d.get("sessionId") or f.stem, _project_name(d.get("cwd"), f.parent.name),
             m["model"], u.get("input_tokens") or 0, u.get("output_tokens") or 0,
@@ -134,7 +134,11 @@ def load_records(root: Path | None = None) -> list[Record]:
         for k, ent in _files.items():
             if k not in paths:
                 continue
-            for key, ts, sess, proj, model, i, o, cw, cr, ws in ent["recs"]:
+            for row in ent["recs"]:
+                try:
+                    key, ts, sess, proj, model, i, o, cw, cr, ws = row
+                except (ValueError, TypeError):
+                    continue
                 if key:
                     if key in seen:
                         continue

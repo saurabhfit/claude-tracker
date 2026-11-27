@@ -1,42 +1,62 @@
 # Claude Tracker
 
-A small Mac app that shows your **Claude Code** token usage and stats in a window.
-It reads the transcripts Claude Code already stores in `~/.claude/projects` — everything stays on your machine.
+A Mac menu bar app that shows your **Claude Code** usage: plan limits (session + weekly), tokens, cache hit rate,
+estimated cost, per-day / per-model / per-project breakdowns and recent sessions.
 
-## Install (needs [uv](https://docs.astral.sh/uv/))
+It only reads files on your own Mac (`~/.claude`). **Nothing is sent anywhere**; the dashboard is served on `127.0.0.1`.
 
-```bash
-uv tool install git+https://github.com/saurabhfit/claude-tracker
-# or from a local checkout:
-uv tool install .
-```
-
-## Use
+## Install (macOS, needs [uv](https://docs.astral.sh/uv/))
 
 ```bash
-claude-tracker                     # start in the menu bar (one icon, one window, only ever one copy)
-claude-tracker --install-statusline  # one-time: enable plan usage limits (see below)
-claude-tracker --browser           # dashboard in your browser instead
-claude-tracker --summary           # text summary in the terminal
+uv tool install git+https://github.com/<you>/claude-tracker
 ```
 
-Click the ✻ icon, then **Open Dashboard…**. Closing the window leaves the app in the menu bar; quit from the icon.
+(From a local checkout: `uv tool install .`) Update: `uv tool upgrade claude-tracker`.
 
-## Plan usage limits (session + weekly)
+## Set up
 
-Claude Code passes your plan limits to its status line command. `--install-statusline` registers a tiny hook
-(adds a `statusLine` entry to `~/.claude/settings.json`; refuses to overwrite an existing one) that saves
-those numbers locally. They update whenever Claude Code is active. Remove with `--uninstall-statusline`.
+```bash
+claude-tracker                       # starts in the menu bar; click the icon, then "Open Dashboard…"
+claude-tracker --install-statusline  # one time: enables the plan usage limits
+claude-tracker --install-login       # optional: start automatically at login
+```
 
-Shows: tokens today / total, input / output / cache split, cache hit rate, estimated cost,
-per-day chart, activity by hour, per-model and per-project breakdown, recent sessions.
+Only one copy ever runs, with one window. Closing the window keeps the icon; quit from the icon's menu.
 
-Cost is an **estimate** at API list prices (see `PRICES` in `stats.py`); subscription plans aren't billed per token.
+Other commands: `--browser` (dashboard in your browser), `--summary` (text summary), `--days N`,
+`--uninstall-statusline`, `--uninstall-login`.
 
-## Update:
+## Plan usage limits
 
-uv tool upgrade claude-tracker
+Claude Code hands your plan limits (5-hour session and weekly) to its status line command. `--install-statusline`
+adds a small `statusLine` entry to `~/.claude/settings.json` that saves them locally. It never overwrites a status
+line you already have. Numbers update while Claude Code is active; after ~3 hours of silence they're greyed out as
+possibly out of date. If it doesn't update from a particular Claude app, try the `claude` CLI.
 
-## Remove:
+## Cost is an estimate
 
+The ≈$ figures use approximate API list prices, **not your bill** (subscriptions aren't billed per token).
+Override prices in `~/.config/claude-tracker/prices.json` (USD per million tokens, `[input, output]`; keys are
+matched against the model name):
+
+```json
+{"opus": [15, 75], "sonnet": [3, 15], "haiku": [1, 5]}
+```
+
+## Uninstall
+
+```bash
+claude-tracker --uninstall-statusline   # first! removes the hook from Claude Code settings
+claude-tracker --uninstall-login
 uv tool uninstall claude-tracker
+```
+
+(If you forget the first step, nothing breaks: the hook is written to fail silently.)
+Optionally delete `~/.cache/claude-tracker`.
+
+## Develop
+
+```bash
+uv run --with pytest python -m pytest
+uv build          # wheel + sdist, ready for PyPI (uv publish)
+```

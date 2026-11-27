@@ -12,9 +12,9 @@ def _fmt(n: float) -> str:
     return str(int(n))
 
 
-def run() -> None:
+def run(self_test: str | None = None) -> None:
     import objc
-    from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
+    from AppKit import (NSBitmapImageFileTypePNG, NSBitmapImageRep, NSImage, NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
                         NSMenu, NSMenuItem, NSStatusBar, NSVariableStatusItemLength, NSWindow,
                         NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable,
                         NSWindowStyleMaskResizable, NSWindowStyleMaskTitled)
@@ -22,6 +22,8 @@ def run() -> None:
     from WebKit import WKWebView, WKWebViewConfiguration
 
     _, url = start()
+    import json
+    import sys
 
     class Delegate(NSObject):
         def applicationDidFinishLaunching_(self, _):
@@ -29,25 +31,62 @@ def run() -> None:
             self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
             self.menu = NSMenu.alloc().init()
             self.item.setMenu_(self.menu)
+            self.icon = NSImage.imageWithSystemSymbolName_accessibilityDescription_("chart.bar.fill", "Claude Tracker")
+            if self.icon is not None:
+                self.icon.setTemplate_(True)  # adapts to light/dark menu bar
             self.refresh_(None)
             NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
                 30, self, b"refresh:", None, True)
+            if self_test:
+                self.openDash_(None)
+                NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                    3.5, self, b"selfTest:", None, False)
+
+        def selfTest_(self, _):
+            def done(image, error):
+                ok = image is not None
+                if ok:
+                    rep = NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
+                    rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(
+                        self_test, True)
+                print(json.dumps({"menubar_title": str(self.item.button().title()),
+                                  "has_icon": self.icon is not None,
+                                  "window_visible": bool(self.window.isVisible()),
+                                  "snapshot": self_test if ok else None, "error": str(error) if error else None}))
+                sys.stdout.flush()
+                NSApplication.sharedApplication().terminate_(None)
+            self.web.takeSnapshotWithConfiguration_completionHandler_(None, done)
 
         def refresh_(self, _):
+            try:
+                self._refresh()
+            except Exception as e:  # never let a bad log line kill the menu bar app
+                self.item.button().setTitle_("✻ !")
+                print("refresh failed:", e, file=sys.stderr)
+
+        def _refresh(self):
             d = compute(30)
             t, td, lim = d["totals"], d["today"], d.get("limits") or {}
             fh, sd = lim.get("five_hour"), lim.get("seven_day")
-            title = "✻ " + (f"{fh['pct']:.0f}%" if fh else _fmt(td["all"]))
-            self.item.button().setTitle_(title)
+            stale = bool(lim.get("stale"))
+            title = (f"{fh['pct']:.0f}%{'?' if stale else ''}" if fh else _fmt(td["all"]))
+            btn = self.item.button()
+            if self.icon is not None:
+                btn.setImage_(self.icon)
+                btn.setTitle_(" " + title)
+            else:
+                btn.setTitle_("✻ " + title)
             lines = []
             if fh:
                 lines.append(f"Session: {fh['pct']:.0f}% used · resets {fh['resets']}")
             if sd:
                 lines.append(f"Weekly: {sd['pct']:.0f}% used · resets {sd['resets']}")
+            if stale:
+                lines.append(f"(limits last updated {lim['age_s'] // 3600}h ago, may be out of date)")
             if not lim:
                 lines.append("Plan limits: run  claude-tracker --install-statusline")
-            lines += [f"Today: {_fmt(td['all'])} tokens · ${td['cost']:.2f}",
-                      f"Last 30 days: {_fmt(t['all'])} tokens · ${t['cost']:.2f}"]
+            lines += [f"Today: {_fmt(td['all'])} tokens · ≈${td['cost']:.2f}",
+                      f"Last 30 days: {_fmt(t['all'])} tokens · ≈${t['cost']:.2f}"]
             self.menu.removeAllItems()
             for line in lines:
                 it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(line, None, "")

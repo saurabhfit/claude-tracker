@@ -28,13 +28,13 @@ svg{width:100%;display:block}.leg{display:flex;gap:14px;font-size:12px;color:var
 <script>
 const $=s=>document.querySelector(s),COL={input:'var(--c2)',output:'var(--acc)',cache_write:'var(--c4)',cache_read:'var(--c3)'};
 const n=x=>x>=1e9?(x/1e9).toFixed(2)+'B':x>=1e6?(x/1e6).toFixed(2)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':''+x;
-const usd=x=>'$'+x.toFixed(x<10?2:0);
+const usd=x=>'≈$'+x.toFixed(x<10?2:0);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function chart(series){
   const W=700,H=200,p=28,keys=['cache_read','cache_write','input','output'];
   const tot=d=>keys.reduce((a,k)=>a+d[k],0),max=Math.max(1,...series.map(tot)),bw=(W-p)/series.length;
   let g='';series.forEach((d,i)=>{let y=H-p;keys.forEach(k=>{const h=d[k]/max*(H-p-8);y-=h;g+=`<rect x="${p+i*bw+1}" y="${y}" width="${Math.max(1,bw-2)}" height="${h}" fill="${COL[k]}" rx="1"><title>${d.date}: ${n(d[k])} ${k.replace('_',' ')}</title></rect>`})});
-  const lab=[0,Math.floor(series.length/2),series.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text x="${p+i*bw}" y="${H-8}" font-size="10" fill="var(--mut)">${series[i].date.slice(5)}</text>`).join('');
+  const lab=[0,Math.floor(series.length/2),series.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text x="${i===series.length-1&&i>0?W:p+i*bw}" text-anchor="${i===series.length-1&&i>0?'end':'start'}" y="${H-8}" font-size="10" fill="var(--mut)">${series[i].date.slice(5)}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}"><text x="0" y="12" font-size="10" fill="var(--mut)">${n(max)}</text>${g}${lab}</svg>
   <div class="leg">${[['input','Input'],['output','Output'],['cache_write','Cache write'],['cache_read','Cache read']].map(([k,l])=>`<span><b style="background:${COL[k]}"></b>${l}</span>`).join('')}</div>`;
 }
@@ -43,11 +43,11 @@ function limits(l){
   if(!l)return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="note">Not connected yet. Run <code>claude-tracker --install-statusline</code> in Terminal, then send any message in Claude Code and your session and weekly limits will appear here.</div></div>`;
   const row=(w,name,sub)=>w?`<div><div class="t">${name}</div><div class="r">${w.expired?'Window reset':'Resets '+w.resets}</div></div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="p">${Math.round(w.pct)}% used</div>`:'';
   const age=l.age_s<90?'just now':l.age_s<5400?Math.round(l.age_s/60)+' min ago':Math.round(l.age_s/3600)+' h ago';
-  return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="lim">${row(l.five_hour,'Current session')}${row(l.seven_day,'Weekly · all models')}</div><div class="note">Last updated from Claude Code ${age}. Refreshes whenever Claude Code is active.</div></div>`}
+  return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="lim" style="opacity:${l.stale?.55:1}">${row(l.five_hour,'Current session')}${row(l.seven_day,'Weekly · all models')}</div><div class="note">${l.stale?'<b>May be out of date</b> — ':''}Last updated from Claude Code ${age}. Refreshes whenever Claude Code is active.</div></div>`}
 function rows(list,total){return list.map(m=>`<tr><td>${esc(m.name)}<div class="bar"><i style="width:${total?m.cost/total*100:0}%"></i></div></td><td>${n(m.input+m.output+m.cache_write+m.cache_read)}</td><td>${usd(m.cost)}</td></tr>`).join('')}
 async function load(){
   const d=await (await fetch('/api/stats?days='+$('#days').value)).json(),t=d.totals;
-  $('#gen').textContent='Updated '+d.generated+' · refreshes every 30s · cost is an API-price estimate';
+  $('#gen').textContent='Updated '+d.generated+' · refreshes every 30s · ≈ cost is an estimate at API list prices, not your bill';
   if(!t.messages){$('#root').innerHTML=limits(d.limits)+'<div class="empty">No Claude Code usage found for this period in ~/.claude/projects.</div>';return}
   $('#root').innerHTML=limits(d.limits)+`
   <div class="grid kpis">

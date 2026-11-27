@@ -46,6 +46,9 @@ def main() -> None:
     ap.add_argument("--install-statusline", action="store_true",
                     help="enable plan usage limits (adds a status line hook to Claude Code settings)")
     ap.add_argument("--uninstall-statusline", action="store_true", help="remove that hook")
+    ap.add_argument("--install-login", action="store_true", help="start Claude Tracker automatically at login")
+    ap.add_argument("--uninstall-login", action="store_true", help="stop starting at login")
+    ap.add_argument("--self-test", metavar="PNG", help=argparse.SUPPRESS)
     ap.add_argument("--statusline", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
@@ -57,6 +60,12 @@ def main() -> None:
         return
     if a.uninstall_statusline:
         print(limits.uninstall_statusline())
+        return
+
+    if a.install_login or a.uninstall_login:
+        from . import login
+
+        print(login.install() if a.install_login else login.uninstall())
         return
 
     if a.summary:
@@ -87,6 +96,11 @@ def main() -> None:
 
     if sys.platform != "darwin":
         sys.exit("The menu bar app is Mac-only. Use --browser or --summary.")
+    if a.self_test:
+        from .menubar import run
+
+        run(self_test=a.self_test)
+        return
     if not _single_instance():
         print("Claude Tracker is already running (look for ✻ in your menu bar).")
         return
