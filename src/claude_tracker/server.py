@@ -8,13 +8,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
-from . import limits, login
+from . import limits, live, login
 from .stats import RANGES, compute
 
 PAGES = {"/": "index.html", "/index.html": "index.html", "/popover": "popover.html"}
 ASSETS = {"/static/style.css": ("style.css", "text/css"), "/static/common.js": ("common.js", "text/javascript")}
 ACTIONS = {"statusline_on": limits.install_statusline, "statusline_off": limits.uninstall_statusline,
-           "login_on": login.install, "login_off": login.uninstall}
+           "login_on": login.install, "login_off": login.uninstall,
+           "live_on": lambda: live.set_enabled(True), "live_off": lambda: live.set_enabled(False)}
 TOKEN = secrets.token_urlsafe(16)  # pages embed this; actions require it, so other websites can't trigger them
 
 

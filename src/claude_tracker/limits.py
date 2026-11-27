@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 
-STALE_AFTER_S = 3 * 3600  # no Claude Code activity for this long -> numbers may be out of date
+STALE_AFTER_S = 10 * 60  # status-line numbers older than this are flagged as possibly out of date
 
 
 def _dir() -> Path:
@@ -61,7 +61,7 @@ def read() -> dict | None:
         return None
     rl, now = raw["rate_limits"], time.time()
     age = int(now - raw.get("saved_at", now))
-    out: dict = {"age_s": age, "stale": age > STALE_AFTER_S}
+    out: dict = {"age_s": age, "stale": age > STALE_AFTER_S, "source": "claude-code"}
     for key, weekly in (("five_hour", False), ("seven_day", True)):
         w = rl.get(key)
         if not isinstance(w, dict) or not isinstance(w.get("used_percentage"), (int, float)):
@@ -69,7 +69,7 @@ def read() -> dict | None:
         resets, pct = _epoch(w.get("resets_at")), float(w["used_percentage"])
         expired = resets is not None and resets < now  # window rolled over since we last heard
         out[key] = {"pct": 0.0 if expired else pct, "resets": _label(resets, weekly), "expired": expired}
-    return out if len(out) > 2 else None
+    return out if len(out) > 3 else None
 
 
 def statusline() -> None:

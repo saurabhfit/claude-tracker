@@ -72,11 +72,13 @@ def run(self_test: str | None = None) -> None:
             self.refresh_(None)
             NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
                 30, self, b"refresh:", None, True)
+            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                6, self, b"refresh:", None, False)  # pick up live numbers soon after launch
             if self_test:
                 self.openDash_(None)
                 self.togglePopover_(None)
                 NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
-                    4.0, self, b"selfTest:", None, False)
+                    4.0, self, b"selfTestPrep:", None, False)
 
         def togglePopover_(self, _):
             if self.pop.isShown():
@@ -86,6 +88,12 @@ def run(self_test: str | None = None) -> None:
             self.popweb.evaluateJavaScript_completionHandler_("window.refresh && window.refresh()", None)
             self.pop.showRelativeToRect_ofView_preferredEdge_(btn.bounds(), btn, 1)  # 1 = below the icon
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+
+        def selfTestPrep_(self, _):
+            self.popweb.evaluateJavaScript_completionHandler_("window.refresh && window.refresh()", None)
+            self.web.evaluateJavaScript_completionHandler_("load()", None)
+            NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
+                2.5, self, b"selfTest:", None, False)
 
         def selfTest_(self, _):
             res = {"menubar_title": str(self.item.button().title()), "window_visible": bool(self.window.isVisible()),

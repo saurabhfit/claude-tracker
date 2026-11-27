@@ -48,6 +48,10 @@ def main() -> None:
     ap.add_argument("--uninstall-statusline", action="store_true", help="remove that hook")
     ap.add_argument("--install-login", action="store_true", help="start Claude Tracker automatically at login")
     ap.add_argument("--uninstall-login", action="store_true", help="stop starting at login")
+    ap.add_argument("--enable-live-usage", action="store_true",
+                    help="show your live account-wide plan usage (reads your Claude Code login from the keychain)")
+    ap.add_argument("--disable-live-usage", action="store_true", help="turn live account usage off")
+    ap.add_argument("--live-check", action="store_true", help="fetch live usage once and print percentages")
     ap.add_argument("--self-test", metavar="PNG", help=argparse.SUPPRESS)
     ap.add_argument("--statusline", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
@@ -62,6 +66,25 @@ def main() -> None:
         print(limits.uninstall_statusline())
         return
 
+    if a.enable_live_usage or a.disable_live_usage:
+        from . import live
+
+        print(live.set_enabled(a.enable_live_usage))
+        return
+    if a.live_check:
+        from . import live
+
+        try:
+            data = live._fetch(live._token())
+        except live.LiveError as e:
+            sys.exit(f"Live usage failed: {e}")
+        n = live.normalize(data, 0)
+        for k in ("five_hour", "seven_day"):
+            if n and k in n:
+                print(f"{k}: {n[k]['pct']:.0f}% used, resets {n[k]['resets']}")
+        for m in (n or {}).get("models", []):
+            print(f"{m['name']}: {m['pct']:.0f}% used")
+        return
     if a.install_login or a.uninstall_login:
         from . import login
 

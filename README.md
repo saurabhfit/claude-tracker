@@ -29,12 +29,24 @@ closing the window keeps the icon. Quit from the popover's power button (or ⌘Q
 Other commands: `--browser` (dashboard in your browser), `--summary` (text summary), `--days N`,
 `--uninstall-statusline`, `--uninstall-login`.
 
-## Plan usage limits
+## Plan usage limits (session + weekly)
 
-Claude Code hands your plan limits (5-hour session and weekly) to its status line command. `--install-statusline`
-adds a small `statusLine` entry to `~/.claude/settings.json` that saves them locally. It never overwrites a status
-line you already have. Numbers update while Claude Code is active; after ~3 hours of silence they're greyed out as
-possibly out of date. If it doesn't update from a particular Claude app, try the `claude` CLI.
+Two sources, best one wins:
+
+1. **Live account usage (opt-in, exact).** `claude-tracker --enable-live-usage` (or the toggle in the popover's ⚙ /
+   dashboard's Connected tools). It shows the same numbers as your account page, covering **all** Claude usage on
+   your plan (claude.ai, desktop, Claude Code, other devices), plus per-model weekly limits when Anthropic reports them.
+   How: it reads the login token Claude Code keeps in your macOS keychain (macOS asks you to allow it), and asks
+   Anthropic's own server for your usage. The token stays in memory, is sent only to `api.anthropic.com`, and is
+   never written to disk, logged or displayed. It never refreshes or changes your login. **The endpoint is
+   undocumented and may change**; if it fails the app falls back to source 2 and says why. Turn off any time with
+   `--disable-live-usage`. Quick test: `claude-tracker --live-check`.
+2. **Claude Code status line hook.** `--install-statusline` saves the numbers Claude Code passes to its status
+   line command. No credentials involved, but it only updates while Claude Code is running and only sees what Claude
+   Code sees; numbers older than 10 minutes are greyed out as possibly out of date.
+
+Token and cost stats (the rest of the dashboard) can only come from Claude Code's local logs; claude.ai chat usage
+isn't recorded on your Mac.
 
 ## Cost is an estimate
 

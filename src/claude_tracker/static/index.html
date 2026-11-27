@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/style.css"></head><body>
 <div class="wrap">
- <div class="row"><div><h1>✻ Usage Breakdown</h1><div class="sub">Your local Claude Code usage, read from this Mac. ≈ cost is an estimate at API list prices, not your bill.</div></div><div class="sp"></div><span class="live"><i></i>Live</span></div>
+ <div class="row"><div><h1>✻ Usage Breakdown</h1><div class="sub">Token and cost stats come from Claude Code on this Mac; plan limits cover your whole account. ≈ cost is an estimate at API list prices, not your bill.</div></div><div class="sp"></div><span class="live" id="livebadge"><i></i><span>Auto-refresh</span></span></div>
  <div class="bar-top"><div class="pills" id="pills"></div><select id="model"></select><span class="sp"></span><span class="sub" id="gen"></span><button class="btn" id="refresh">Refresh</button></div>
  <div id="root"></div>
 </div>
@@ -25,6 +25,7 @@ function tools(s){
   const t=(n,sub,on,label,btn)=>`<div class="tool"><span class="dot ${on?'on':''}"></span><div class="sp"><div class="n">${n}</div><div class="s">${sub}</div></div><span class="sub">${label}</span>${btn?`<button class="btn" data-act="${btn[1]}">${btn[0]}</button>`:''}</div>`;
   return t('Claude Code','Reads usage logs in ~/.claude',s.logs,s.logs?'Connected':'No data yet')
    +t('Plan limits hook','Status line hook in Claude Code settings',s.hook,s.hook?'Connected':'Not set up',s.hook?['Remove','statusline_off']:['Set up','statusline_on'])
+   +t('Live account usage','Exact plan usage across claude.ai and Claude Code. Uses your Claude Code login from the keychain (macOS will ask); sent only to Anthropic',s.live.enabled,s.live.enabled?(s.live.state==='ok'?'Live':s.live.message||'Waiting…'):'Off',s.live.enabled?['Turn off','live_off']:['Turn on','live_on'])
    +t('Start at login','Show the menu bar icon after you log in',s.login,s.login?'On':'Off',s.login?['Turn off','login_off']:['Turn on','login_on'])}
 function items(d,tab){
   const list=d[tab],mx=Math.max(...list.map(x=>x.cost),1e-9);
@@ -36,6 +37,7 @@ function items(d,tab){
 function render(d){
   D=d;const t=d.totals,p=d.prev,r=d.range;
   $('#gen').textContent='Updated '+d.generated;
+  const lv=d.limits&&d.limits.source==='live'&&!d.limits.stale;$('#livebadge i').style.background=lv?'var(--good)':'var(--mut)';$('#livebadge span').textContent=lv?'Live account usage':'Auto-refresh';
   pills($('#pills'),S.range,x=>{S.range=x;load()});
   const sel=$('#model');sel.innerHTML='<option value="">All models</option>'+d.all_models.map(m=>`<option ${m===S.model?'selected':''} value="${esc(m)}">${esc(m)}</option>`).join('');
   const sv=k=>d.series.map(b=>b[k]);
@@ -55,10 +57,10 @@ function render(d){
     <div class="seg" id="tabs">${['sessions','models','projects'].map(k=>`<button data-t="${k}" class="${S.tab===k?'on':''}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
     <div class="leg" style="margin:8px 0">${[['--c-in','Input'],['--c-cw','Cache write'],['--c-cr','Cache read'],['--c-out','Output']].map(([c,l])=>`<span><b style="background:var(${c})"></b>${l}</span>`).join('')}<span>· bar width = cost, split by token type</span></div>
     ${items(d,S.tab)}</div>
-  <div class="grid bottom"><div class="card"><h2>Plan usage limits</h2>${limitsHTML(d.limits,false)}</div><div class="card"><h2 style="margin-bottom:6px">Connected tools</h2>${tools(d.status)}</div></div>`;
+  <div class="grid bottom"><div class="card"><h2>Plan usage limits</h2>${limitsHTML(d.limits,false,d.status.live)}</div><div class="card"><h2 style="margin-bottom:6px">Connected tools</h2>${tools(d.status)}</div></div>`;
   $('#metric').onclick=e=>{if(e.target.dataset.m){S.metric=e.target.dataset.m;render(D)}};
   $('#tabs').onclick=e=>{if(e.target.dataset.t){S.tab=e.target.dataset.t;render(D)}};
-  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await act(b.dataset.act);load()});
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await act(b.dataset.act);load();setTimeout(load,4000);setTimeout(load,12000)});
 }
 async function load(){try{render(await getStats(S.range,S.model))}catch(e){$('#root').innerHTML='<div class="empty">Could not load stats.</div>'}}
 $('#model').onchange=e=>{S.model=e.target.value;load()};$('#refresh').onclick=load;

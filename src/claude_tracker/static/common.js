@@ -23,8 +23,14 @@ function delta(cur,prev,range,f){
   if(range==='all')return{t:'',c:''};
   if(!prev)return{t:`no traffic previous ${LONG[range]}`,c:''};
   const d=cur-prev;return{t:`${d>=0?'+':'−'}${f(Math.abs(d))} vs prior ${LONG[range]}`,c:d>0?'up':'dn'}}
-function limitsHTML(l,compact){
-  if(!l)return `<div class="note">Plan limits aren't connected yet. ${compact?'Open Settings (⚙) below to enable them.':'Use “Set up” under Connected tools, then send a message in Claude Code.'}</div>`;
+function ago(sec){return sec<90?'just now':sec<5400?Math.round(sec/60)+' min ago':Math.round(sec/3600)+' h ago'}
+function limitsHTML(l,compact,live){
+  if(!l)return `<div class="note">Plan limits aren't connected yet. ${compact?'Open Settings (⚙) below to turn on live usage or the Claude Code hook.':'Turn on “Live account usage” or the “Plan limits hook” under Connected tools.'}</div>`;
   const row=(w,name)=>w?`<div><div class="t">${name}</div><div class="r">${w.expired?'Window reset':'Resets '+w.resets}</div></div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="p">${Math.round(w.pct)}%${compact?'':' used'}</div>`:'';
-  const a=l.age_s<90?'just now':l.age_s<5400?Math.round(l.age_s/60)+' min ago':Math.round(l.age_s/3600)+' h ago';
-  return `<div class="lim" style="opacity:${l.stale?.55:1}">${row(l.five_hour,compact?'Session':'Current session')}${row(l.seven_day,compact?'Weekly':'Weekly · all models')}</div><div class="note">${l.stale?'<b>May be out of date</b> · ':''}Updated ${a} from Claude Code</div>`}
+  const extra=(l.models||[]).map(m=>row(m,compact?m.name.replace('Weekly · ','Wk '):m.name)).join('');
+  const isLive=l.source==='live';
+  const src=isLive?`<b style="color:var(--good)">● Live</b> · all Claude usage on your plan · ${ago(l.age_s)}`
+    :`${l.stale?'<b>May be out of date</b> · ':''}From Claude Code · ${ago(l.age_s)}`;
+  const hint=!isLive&&!(live&&live.enabled)?`<div class="note" style="margin-top:3px">Only updates while Claude Code runs and can miss claude.ai and other devices. ${compact?'Settings (⚙) → Live usage':'Turn on “Live account usage” below'} for the exact figure.</div>`:'';
+  const err=live&&live.enabled&&live.state!=='ok'&&live.message?`<div class="note" style="margin-top:3px;${live.state==='error'?'color:var(--bad)':''}">Live usage: ${esc(live.message)}</div>`:'';
+  return `<div class="lim" style="opacity:${l.stale&&!isLive?.55:1}">${row(l.five_hour,compact?'Session':'Current session')}${row(l.seven_day,compact?'Weekly':'Weekly · all models')}${extra}</div><div class="note">${src}</div>${hint}${err}`}

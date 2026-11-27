@@ -139,3 +139,38 @@ def test_server_guards(home):
             urllib.request.urlopen(req)
         assert e.value.code == 403
     srv.shutdown()
+
+
+def test_live_normalize_token_and_toggle(home, monkeypatch):
+    from claude_tracker import live
+    live._s.update(data=None, at=0.0, err=None, err_at=0.0, busy=False, token=None, exp=0.0)
+    assert not live.enabled() and live.status()["state"] == "off"
+    n = live.normalize({"five_hour": {"utilization": 11, "resets_at": "2999-01-01T00:00:00Z"},
+                        "seven_day": {"utilization": 3.5, "resets_at": None},
+                        "seven_day_opus": {"utilization": 20, "resets_at": "2999-01-01T00:00:00Z"},
+                        "seven_day_sonnet": None}, age=5)
+    assert n["five_hour"]["pct"] == 11 and n["source"] == "live" and not n["stale"]
+    assert n["models"][0]["name"] == "Weekly · Opus" and len(n["models"]) == 1
+    assert live.normalize({"junk": 1}, 0) is None
+    gone = live.normalize({"five_hour": {"utilization": 90, "resets_at": "2000-01-01T00:00:00Z"}}, 0)
+    assert gone["five_hour"]["pct"] == 0  # window already rolled over
+
+    def kc(tok="SECRET-TOKEN", exp_ms=None):
+        return json.dumps({"claudeAiOauth": {"accessToken": tok, "expiresAt": exp_ms or (time.time() + 3600) * 1000}})
+    monkeypatch.setattr(live, "_keychain", lambda: kc())
+    assert live._token() == "SECRET-TOKEN"
+    live._s.update(token=None, exp=0.0)
+    monkeypatch.setattr(live, "_keychain", lambda: kc(exp_ms=1000))
+    with pytest.raises(live.LiveError) as e:
+        live._token()
+    assert "SECRET" not in str(e.value) and "expired" in str(e.value)
+    monkeypatch.setattr(live, "_keychain", lambda: "not json")
+    with pytest.raises(live.LiveError):
+        live._token()
+
+    monkeypatch.setattr(live, "ensure_fresh", lambda: None)  # don't hit the network in tests
+    live.set_enabled(True)
+    assert live.enabled() and live.status()["enabled"]
+    assert "OFF" in live.set_enabled(False) and not live.enabled()
+    cfg = home / ".config" / "claude-tracker" / "config.json"
+    assert "SECRET" not in cfg.read_text()

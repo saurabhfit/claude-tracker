@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import limits, login
+from . import limits, live, login
 from .parser import Record, load_records
 
 # USD per million tokens: (input, output). Cache write = 1.25x input, read = 0.1x input.
@@ -164,6 +164,6 @@ def compute(rng: str = "30d", model: str | None = None, records: list[Record] | 
                       f"{round((v['end'] - v['start']).total_seconds() / 60)}m",
                       **_fin({k2: x for k2, x in v.items() if k2 not in ("start", "end", "project")})}
                      for k, v in sess_list],
-        "limits": limits.read(),
-        "status": {"logs": bool(everything), "hook": limits.hook_installed(), "login": login.enabled()},
+        "limits": live.best() or limits.read(),
+        "status": {"logs": bool(everything), "hook": limits.hook_installed(), "login": login.enabled(), "live": live.status()},
     }
