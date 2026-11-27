@@ -8,7 +8,7 @@ It only reads files on your own Mac (`~/.claude`). **Nothing is sent anywhere**;
 ## Install (macOS, needs [uv](https://docs.astral.sh/uv/))
 
 ```bash
-uv tool install git+https://github.com/<you>/claude-tracker
+uv tool install git+https://github.com/saurabhfit/claude-tracker
 ```
 
 (From a local checkout: `uv tool install .`) Update: `uv tool upgrade claude-tracker`.
