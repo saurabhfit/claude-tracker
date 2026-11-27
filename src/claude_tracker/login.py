@@ -37,3 +37,7 @@ def uninstall() -> str:
         p.unlink()
         return "Removed the start-at-login item."
     return "Start at login wasn't enabled."
+
+
+def enabled() -> bool:
+    return _plist().exists()

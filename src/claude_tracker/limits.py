@@ -123,3 +123,10 @@ def uninstall_statusline() -> str:
         p.write_text(json.dumps(cfg, indent=2) + "\n")
         return f"Removed status line hook from {p}."
     return "Our status line hook isn't installed."
+
+
+def hook_installed() -> bool:
+    try:
+        return "claude_tracker" in json.dumps(json.loads(_settings().read_text()).get("statusLine", ""))
+    except (OSError, ValueError, AttributeError):
+        return False

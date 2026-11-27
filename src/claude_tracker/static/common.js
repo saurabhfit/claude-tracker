@@ -1,0 +1,30 @@
+const RANGES=['1h','8h','24h','7d','14d','30d','1y','all'];
+const LONG={'1h':'hour','8h':'8h','24h':'24h','7d':'7 days','14d':'14 days','30d':'30 days','1y':'year','all':''};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nfmt=x=>x>=1e9?(x/1e9).toFixed(2)+'B':x>=1e6?(x/1e6).toFixed(1)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':String(Math.round(x));
+const usd=x=>'≈$'+(x<10?x.toFixed(2):x.toFixed(0));
+const MC=['#6d4de0','#b39bf2','#ee9ec3','#d6277a','#3d2b9f','#8b7be8'];
+const mcolor=(names,n)=>MC[Math.max(0,names.indexOf(n))%MC.length];
+const getRange=()=>localStorage.getItem('ct-range')||'24h';
+const setRange=r=>localStorage.setItem('ct-range',r);
+const native=m=>{try{window.webkit.messageHandlers.native.postMessage(m);return true}catch(e){return false}};
+const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.native);
+async function getStats(range,model){const q=new URLSearchParams({range});if(model)q.set('model',model);return(await fetch('/api/stats?'+q)).json()}
+async function act(name){const r=await fetch('/api/action',{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify({name})});return r.json()}
+function pills(el,cur,cb){el.innerHTML=RANGES.map(r=>`<button class="${r===cur?'on':''}" data-r="${r}">${r.toUpperCase()}</button>`).join('');
+  el.onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r){setRange(r);cb(r)}}}
+function spark(vals,h=46,color='var(--acc)'){
+  const W=300,m=Math.max(...vals,1e-9),n=Math.max(vals.length-1,1);
+  const p=vals.map((v,i)=>[(i/n*W).toFixed(1),(h-3-(v/m)*(h-9)).toFixed(1)]);
+  const line=p.map((q,i)=>(i?'L':'M')+q[0]+' '+q[1]).join(' ');
+  return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" style="height:${h}px"><path d="${line} L${W} ${h} L0 ${h} Z" fill="${color}" opacity=".12"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
+function delta(cur,prev,range,f){
+  if(range==='all')return{t:'',c:''};
+  if(!prev)return{t:`no traffic previous ${LONG[range]}`,c:''};
+  const d=cur-prev;return{t:`${d>=0?'+':'−'}${f(Math.abs(d))} vs prior ${LONG[range]}`,c:d>0?'up':'dn'}}
+function limitsHTML(l,compact){
+  if(!l)return `<div class="note">Plan limits aren't connected yet. ${compact?'Open Settings (⚙) below to enable them.':'Use “Set up” under Connected tools, then send a message in Claude Code.'}</div>`;
+  const row=(w,name)=>w?`<div><div class="t">${name}</div><div class="r">${w.expired?'Window reset':'Resets '+w.resets}</div></div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="p">${Math.round(w.pct)}%${compact?'':' used'}</div>`:'';
+  const a=l.age_s<90?'just now':l.age_s<5400?Math.round(l.age_s/60)+' min ago':Math.round(l.age_s/3600)+' h ago';
+  return `<div class="lim" style="opacity:${l.stale?.55:1}">${row(l.five_hour,compact?'Session':'Current session')}${row(l.seven_day,compact?'Weekly':'Weekly · all models')}</div><div class="note">${l.stale?'<b>May be out of date</b> · ':''}Updated ${a} from Claude Code</div>`}

@@ -1,5 +1,8 @@
-"""The app: one process, one menu bar icon, one dashboard window (opened from the icon)."""
+"""The app: one process, one menu bar icon. Click it for a popover; "Open Dashboard" opens the one window."""
 from __future__ import annotations
+
+import json
+import sys
 
 from .server import start
 from .stats import compute
@@ -14,99 +17,121 @@ def _fmt(n: float) -> str:
 
 def run(self_test: str | None = None) -> None:
     import objc
-    from AppKit import (NSBitmapImageFileTypePNG, NSBitmapImageRep, NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
-                        NSMenu, NSMenuItem, NSStatusBar, NSVariableStatusItemLength, NSWindow,
+    from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered,
+                        NSBitmapImageFileTypePNG, NSBitmapImageRep, NSMenu, NSMenuItem, NSPopover,
+                        NSStatusBar, NSVariableStatusItemLength, NSViewController, NSWindow,
                         NSWindowStyleMaskClosable, NSWindowStyleMaskMiniaturizable,
                         NSWindowStyleMaskResizable, NSWindowStyleMaskTitled)
-    from Foundation import NSMakeRect, NSObject, NSTimer, NSURL, NSURLRequest
-    from WebKit import WKWebView, WKWebViewConfiguration
+    from Foundation import NSMakeRect, NSMakeSize, NSObject, NSTimer, NSURL, NSURLRequest
+    from WebKit import WKUserContentController, WKWebView, WKWebViewConfiguration
 
-    _, url = start()
-    import json
-    import sys
+    _, base = start()
+    POP_W = 380
+    state = {}
+
+    def make_web(frame, path):
+        cfg = WKWebViewConfiguration.alloc().init()
+        ucc = WKUserContentController.alloc().init()
+        ucc.addScriptMessageHandler_name_(bridge, "native")  # page -> app: window.webkit.messageHandlers.native
+        cfg.setUserContentController_(ucc)
+        web = WKWebView.alloc().initWithFrame_configuration_(frame, cfg)
+        web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(base + path)))
+        return web
+
+    class Bridge(NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")]):
+        def userContentController_didReceiveScriptMessage_(self, ucc, msg):
+            body = str(msg.body())
+            d = state["delegate"]
+            if body == "openDashboard":
+                d.pop.performClose_(None)
+                d.openDash_(None)
+            elif body == "quit":
+                NSApplication.sharedApplication().terminate_(None)
+            elif body.startswith("h:"):  # popover reports its content height
+                try:
+                    d.pop.setContentSize_(NSMakeSize(POP_W, max(300, min(760, int(body[2:])))))
+                except ValueError:
+                    pass
+
+    bridge = Bridge.alloc().init()
 
     class Delegate(NSObject):
         def applicationDidFinishLaunching_(self, _):
-            self.window = None
+            self.window = self.web = None
             self.item = NSStatusBar.systemStatusBar().statusItemWithLength_(NSVariableStatusItemLength)
-            self.menu = NSMenu.alloc().init()
-            self.item.setMenu_(self.menu)
-            self.icon = None  # the ✻ glyph (Claude's asterisk) is the icon: instantly recognisable
+            btn = self.item.button()
+            btn.setTarget_(self)
+            btn.setAction_(b"togglePopover:")
+            self.pop = NSPopover.alloc().init()
+            self.pop.setBehavior_(1)  # transient: closes when you click elsewhere
+            self.pop.setContentSize_(NSMakeSize(POP_W, 560))
+            vc = NSViewController.alloc().init()
+            self.popweb = make_web(NSMakeRect(0, 0, POP_W, 560), "popover")
+            vc.setView_(self.popweb)
+            self.pop.setContentViewController_(vc)
             self.refresh_(None)
             NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
                 30, self, b"refresh:", None, True)
             if self_test:
                 self.openDash_(None)
+                self.togglePopover_(None)
                 NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
-                    3.5, self, b"selfTest:", None, False)
+                    4.0, self, b"selfTest:", None, False)
+
+        def togglePopover_(self, _):
+            if self.pop.isShown():
+                self.pop.performClose_(None)
+                return
+            btn = self.item.button()
+            self.popweb.evaluateJavaScript_completionHandler_("window.refresh && window.refresh()", None)
+            self.pop.showRelativeToRect_ofView_preferredEdge_(btn.bounds(), btn, 1)  # 1 = below the icon
+            NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
 
         def selfTest_(self, _):
-            def done(image, error):
-                ok = image is not None
-                if ok:
-                    rep = NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
-                    rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(
-                        self_test, True)
-                print(json.dumps({"menubar_title": str(self.item.button().title()),
-                                  "has_icon": True,
-                                  "window_visible": bool(self.window.isVisible()),
-                                  "snapshot": self_test if ok else None, "error": str(error) if error else None}))
+            res = {"menubar_title": str(self.item.button().title()), "window_visible": bool(self.window.isVisible()),
+                   "popover_shown": bool(self.pop.isShown())}
+
+            def snap(web, path, then):
+                def done(image, error):
+                    if image is not None:
+                        rep = NSBitmapImageRep.imageRepWithData_(image.TIFFRepresentation())
+                        rep.representationUsingType_properties_(NSBitmapImageFileTypePNG, {}).writeToFile_atomically_(
+                            path, True)
+                    res[path.rsplit("-", 1)[-1]] = path if image is not None else str(error)
+                    then()
+                web.takeSnapshotWithConfiguration_completionHandler_(None, done)
+
+            def finish():
+                print(json.dumps(res))
                 sys.stdout.flush()
                 NSApplication.sharedApplication().terminate_(None)
-            self.web.takeSnapshotWithConfiguration_completionHandler_(None, done)
+
+            snap(self.web, self_test + "-dashboard.png",
+                 lambda: snap(self.popweb, self_test + "-popover.png", finish))
 
         def refresh_(self, _):
             try:
-                self._refresh()
+                d = compute("24h")
+                fh = (d.get("limits") or {}).get("five_hour")
+                stale = bool((d.get("limits") or {}).get("stale"))
+                title = f"{fh['pct']:.0f}%{'?' if stale else ''}" if fh else _fmt(d["totals"]["all"])
+                self.item.button().setTitle_("✻ " + title)
             except Exception as e:  # never let a bad log line kill the menu bar app
                 self.item.button().setTitle_("✻ !")
                 print("refresh failed:", e, file=sys.stderr)
 
-        def _refresh(self):
-            d = compute(30)
-            t, td, lim = d["totals"], d["today"], d.get("limits") or {}
-            fh, sd = lim.get("five_hour"), lim.get("seven_day")
-            stale = bool(lim.get("stale"))
-            title = (f"{fh['pct']:.0f}%{'?' if stale else ''}" if fh else _fmt(td["all"]))
-            btn = self.item.button()
-            btn.setTitle_("✻ " + title)
-            lines = []
-            if fh:
-                lines.append(f"Session: {fh['pct']:.0f}% used · resets {fh['resets']}")
-            if sd:
-                lines.append(f"Weekly: {sd['pct']:.0f}% used · resets {sd['resets']}")
-            if stale:
-                lines.append(f"(limits last updated {lim['age_s'] // 3600}h ago, may be out of date)")
-            if not lim:
-                lines.append("Plan limits: run  claude-tracker --install-statusline")
-            lines += [f"Today: {_fmt(td['all'])} tokens · ≈${td['cost']:.2f}",
-                      f"Last 30 days: {_fmt(t['all'])} tokens · ≈${t['cost']:.2f}"]
-            self.menu.removeAllItems()
-            for line in lines:
-                it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(line, None, "")
-                it.setEnabled_(False)
-                self.menu.addItem_(it)
-            self.menu.addItem_(NSMenuItem.separatorItem())
-            for name, sel, key in (("Open Dashboard…", b"openDash:", "d"),
-                                   ("Quit Claude Tracker", b"quit:", "q")):
-                it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(name, sel, key)
-                it.setTarget_(self)
-                self.menu.addItem_(it)
-
         def openDash_(self, _):
-            if self.window is None:  # created once, then only shown/hidden: never a second window
+            if self.window is None:  # created once, then only shown: never a second window
                 mask = (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
                         | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
                 w = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
-                    NSMakeRect(0, 0, 1080, 820), mask, NSBackingStoreBuffered, False)
+                    NSMakeRect(0, 0, 1180, 860), mask, NSBackingStoreBuffered, False)
                 w.setTitle_("Claude Tracker")
                 w.setReleasedWhenClosed_(False)
                 w.setFrameAutosaveName_("ClaudeTrackerWindow")
                 w.center()
-                web = WKWebView.alloc().initWithFrame_configuration_(
-                    w.contentView().bounds(), WKWebViewConfiguration.alloc().init())
+                web = make_web(w.contentView().bounds(), "")
                 web.setAutoresizingMask_(18)  # width + height sizable
-                web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(url)))
                 w.setContentView_(web)
                 self.window, self.web = w, web
             else:
@@ -114,19 +139,17 @@ def run(self_test: str | None = None) -> None:
             NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
             self.window.makeKeyAndOrderFront_(None)
 
-        def quit_(self, _):
-            NSApplication.sharedApplication().terminate_(None)
-
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # menu bar only, no Dock icon
-    # minimal main menu so Cmd+W / Cmd+Q / Cmd+C work in the window
-    main, appitem = NSMenu.alloc().init(), NSMenuItem.alloc().init()
+    main, appitem = NSMenu.alloc().init(), NSMenuItem.alloc().init()  # Cmd+W / Cmd+C / Cmd+Q in the window
     main.addItem_(appitem)
     sub = NSMenu.alloc().init()
-    sub.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Close Window", b"performClose:", "w"))
-    sub.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Copy", b"copy:", "c"))
+    for title, sel, key in (("Close Window", b"performClose:", "w"), ("Copy", b"copy:", "c"),
+                            ("Quit Claude Tracker", b"terminate:", "q")):
+        sub.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, sel, key))
     appitem.setSubmenu_(sub)
     app.setMainMenu_(main)
     delegate = Delegate.alloc().init()
+    state["delegate"] = delegate
     app.setDelegate_(delegate)
     app.run()

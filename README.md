@@ -21,7 +21,10 @@ claude-tracker --install-statusline  # one time: enables the plan usage limits
 claude-tracker --install-login       # optional: start automatically at login
 ```
 
-Only one copy ever runs, with one window. Closing the window keeps the icon; quit from the icon's menu.
+Click the ✻ icon for a quick popover (plan limits, cost sparkline, per-model usage, range 1H–ALL). **Open Dashboard**
+opens the full window: stacked cost chart ($ / tokens / requests), KPI cards with change vs the prior period,
+breakdown by project, model or session, plan limits, and connected tools. Only one copy and one window ever run;
+closing the window keeps the icon. Quit from the popover's power button (or ⌘Q in the window).
 
 Other commands: `--browser` (dashboard in your browser), `--summary` (text summary), `--days N`,
 `--uninstall-statusline`, `--uninstall-login`.

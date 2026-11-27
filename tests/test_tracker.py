@@ -64,11 +64,11 @@ def test_truncated_file_and_corrupt_cache(home):
 def test_stats_and_price_override(home):
     f = proj(home)
     f.write_text(line(model="claude-opus-x", i=1_000_000, o=0, cw=0, cr=0))
-    assert stats.compute(None)["totals"]["cost"] == pytest.approx(15.0)
+    assert stats.compute("all")["totals"]["cost"] == pytest.approx(15.0)
     cfg = home / ".config" / "claude-tracker"
     cfg.mkdir(parents=True)
     (cfg / "prices.json").write_text(json.dumps({"opus": [1, 2]}))
-    assert stats.compute(None)["totals"]["cost"] == pytest.approx(1.0)
+    assert stats.compute("all")["totals"]["cost"] == pytest.approx(1.0)
 
 
 def rl(five, seven, reset=3600):
@@ -105,3 +105,37 @@ def test_install_never_overwrites_existing_statusline(home):
     assert "already have" in limits.install_statusline()
     assert json.loads((p / "settings.json").read_text())["statusLine"]["command"] == "mine.sh"
     assert "isn't installed" in limits.uninstall_statusline()
+
+
+def test_ranges_buckets_prev_and_model_filter(home):
+    from datetime import datetime, timedelta, timezone
+    f = proj(home)
+    now = datetime.now(timezone.utc)
+    iso = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
+    f.write_text(line("a", "1", iso(now - timedelta(minutes=10)), "claude-opus-x", 100, 0, 0, 0)
+                 + line("b", "2", iso(now - timedelta(hours=30)), "claude-sonnet-x", 50, 0, 0, 0)
+                 + line("c", "3", iso(now - timedelta(days=40)), "claude-sonnet-x", 7, 0, 0, 0))
+    h1, h24, d7, a = (stats.compute(r) for r in ("1h", "24h", "7d", "all"))
+    assert h1["totals"]["requests"] == 1 and len(h1["series"]) >= 12
+    assert h24["totals"]["requests"] == 1 and h24["prev"]["requests"] == 1  # the 30h-old request is "prior 24h"
+    assert d7["totals"]["requests"] == 2 and len(d7["series"]) == 7
+    assert a["totals"]["requests"] == 3 and a["prev"]["requests"] == 0
+    only = stats.compute("all", model="claude-sonnet-x")
+    assert only["totals"]["requests"] == 2 and only["model_names"] == ["claude-sonnet-x"]
+    json.dumps(a)  # must be serialisable
+    assert stats.compute("bogus")["range"] == "30d"
+
+
+def test_server_guards(home):
+    import urllib.error
+    import urllib.request
+    from claude_tracker import server
+    srv, url = server.start()
+    assert urllib.request.urlopen(url + "api/stats?range=8h").status == 200
+    assert b"__TOKEN__" not in urllib.request.urlopen(url).read()
+    for hdr, extra in ((({"Host": "evil.example.com"}), None), ({}, b'{"name":"login_on"}')):
+        req = urllib.request.Request(url + ("api/action" if extra else "api/stats"), data=extra, headers=hdr)
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        assert e.value.code == 403
+    srv.shutdown()

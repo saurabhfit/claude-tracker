@@ -1,65 +1,66 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-:root{color-scheme:light dark;--bg:#faf9f5;--card:#fff;--fg:#1f1e1d;--mut:#76736b;--line:#e8e5dc;--acc:#d97757;--c2:#5b8def;--c3:#4caf8a;--c4:#b08ae0}
-@media(prefers-color-scheme:dark){:root{--bg:#1c1b19;--card:#262522;--fg:#f0eee6;--mut:#9b978c;--line:#383631}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px -apple-system,BlinkMacSystemFont,sans-serif;padding:20px 24px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
-h1{font-size:20px;margin:0}.sub{color:var(--mut);font-size:12px}
-select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
-.grid{display:grid;gap:12px}.kpis{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:2fr 1fr;margin-top:12px}.two.even{grid-template-columns:1fr 1fr}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.k{color:var(--mut);font-size:12px}.v{font-size:26px;font-weight:600;margin-top:4px}.s{color:var(--mut);font-size:12px;margin-top:2px}
-h2{font-size:13px;margin:0 0 10px;color:var(--mut);font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:12px}td:first-child,th:first-child{text-align:left}
-.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:3px}.bar i{display:block;height:100%;background:var(--acc)}
-svg{width:100%;display:block}.leg{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-top:8px}.leg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
-.lim{display:grid;grid-template-columns:200px 1fr 90px;align-items:center;gap:6px 16px;margin-bottom:14px}
-.lim .t{font-weight:600}.lim .r{color:var(--mut);font-size:12px;margin-top:2px}.lim .p{text-align:right;color:var(--mut)}
-.track{height:10px;background:var(--line);border-radius:5px;overflow:hidden}.track i{display:block;height:100%;background:var(--c2);border-radius:5px;min-width:6px}
-.track i.hot{background:#e5534b}.note{color:var(--mut);font-size:12px}code{background:var(--line);padding:1px 5px;border-radius:4px}
-.empty{padding:60px;text-align:center;color:var(--mut)}
-@media(max-width:800px){.kpis{grid-template-columns:repeat(2,1fr)}.two,.two.even{grid-template-columns:1fr}}
-</style></head><body>
-<header><div><h1>Claude Tracker</h1><div class="sub" id="gen">Loading…</div></div>
-<select id="days"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></header>
-<div id="root"></div>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/style.css"></head><body>
+<div class="wrap">
+ <div class="row"><div><h1>✻ Usage Breakdown</h1><div class="sub">Your local Claude Code usage, read from this Mac. ≈ cost is an estimate at API list prices, not your bill.</div></div><div class="sp"></div><span class="live"><i></i>Live</span></div>
+ <div class="bar-top"><div class="pills" id="pills"></div><select id="model"></select><span class="sp"></span><span class="sub" id="gen"></span><button class="btn" id="refresh">Refresh</button></div>
+ <div id="root"></div>
+</div>
+<script>const TOKEN="__TOKEN__"</script><script src="/static/common.js"></script>
 <script>
-const $=s=>document.querySelector(s),COL={input:'var(--c2)',output:'var(--acc)',cache_write:'var(--c4)',cache_read:'var(--c3)'};
-const n=x=>x>=1e9?(x/1e9).toFixed(2)+'B':x>=1e6?(x/1e6).toFixed(2)+'M':x>=1e3?(x/1e3).toFixed(1)+'K':''+x;
-const usd=x=>'≈$'+x.toFixed(x<10?2:0);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function chart(series){
-  const W=700,H=200,p=28,keys=['cache_read','cache_write','input','output'];
-  const tot=d=>keys.reduce((a,k)=>a+d[k],0),max=Math.max(1,...series.map(tot)),bw=(W-p)/series.length;
-  let g='';series.forEach((d,i)=>{let y=H-p;keys.forEach(k=>{const h=d[k]/max*(H-p-8);y-=h;g+=`<rect x="${p+i*bw+1}" y="${y}" width="${Math.max(1,bw-2)}" height="${h}" fill="${COL[k]}" rx="1"><title>${d.date}: ${n(d[k])} ${k.replace('_',' ')}</title></rect>`})});
-  const lab=[0,Math.floor(series.length/2),series.length-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text x="${i===series.length-1&&i>0?W:p+i*bw}" text-anchor="${i===series.length-1&&i>0?'end':'start'}" y="${H-8}" font-size="10" fill="var(--mut)">${series[i].date.slice(5)}</text>`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}"><text x="0" y="12" font-size="10" fill="var(--mut)">${n(max)}</text>${g}${lab}</svg>
-  <div class="leg">${[['input','Input'],['output','Output'],['cache_write','Cache write'],['cache_read','Cache read']].map(([k,l])=>`<span><b style="background:${COL[k]}"></b>${l}</span>`).join('')}</div>`;
+let S={range:getRange(),model:'',metric:'cost',tab:'projects'},D=null;
+const nice=x=>{const p=Math.pow(10,Math.floor(Math.log10(x))),f=x/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p};
+const mfmt=m=>v=>m==='cost'?'$'+(v>=10?v.toFixed(0):v>=1?v.toFixed(1):v.toFixed(2)):nfmt(v);
+function chart(d,metric){
+  const W=760,H=290,L=46,B=26,T=8,n=d.series.length,names=d.model_names,f=mfmt(metric);
+  const tot=b=>metric==='cost'?b.cost:metric==='all'?b.all:b.requests,val=m=>metric==='cost'?m.cost:metric==='all'?m.all:m.requests;
+  const max=nice(Math.max(...d.series.map(tot),1e-9)),ph=H-T-B,bw=(W-L)/n,w=Math.max(1,bw-Math.min(4,bw*.3));
+  let g='';for(let i=0;i<=4;i++){const y=T+ph-i/4*ph;g+=`<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+3}" text-anchor="end" font-size="10" fill="var(--mut)">${f(max*i/4)}</text>`}
+  const st=Math.ceil(n/8);
+  d.series.forEach((b,i)=>{let y=T+ph;const x=L+i*bw+(bw-w)/2;
+    names.forEach(nm=>{const m=b.models[nm];if(!m)return;const h=val(m)/max*ph;if(h<=0)return;y-=h;
+      g+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h,1).toFixed(1)}" rx="2" fill="${mcolor(names,nm)}"><title>${esc(b.full)} · ${esc(nm)}: ${f(val(m))}</title></rect>`});
+    if(i%st===0)g+=`<text x="${(x+w/2).toFixed(1)}" y="${H-8}" text-anchor="${i+st>=n?'end':'middle'}" font-size="10" fill="var(--mut)">${esc(b.label)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`}
+function tools(s){
+  const t=(n,sub,on,label,btn)=>`<div class="tool"><span class="dot ${on?'on':''}"></span><div class="sp"><div class="n">${n}</div><div class="s">${sub}</div></div><span class="sub">${label}</span>${btn?`<button class="btn" data-act="${btn[1]}">${btn[0]}</button>`:''}</div>`;
+  return t('Claude Code','Reads usage logs in ~/.claude',s.logs,s.logs?'Connected':'No data yet')
+   +t('Plan limits hook','Status line hook in Claude Code settings',s.hook,s.hook?'Connected':'Not set up',s.hook?['Remove','statusline_off']:['Set up','statusline_on'])
+   +t('Start at login','Show the menu bar icon after you log in',s.login,s.login?'On':'Off',s.login?['Turn off','login_off']:['Turn on','login_on'])}
+function items(d,tab){
+  const list=d[tab],mx=Math.max(...list.map(x=>x.cost),1e-9);
+  if(!list.length)return '<div class="empty">No usage in this range.</div>';
+  return list.map(x=>{const seg=(k,c)=>`<i style="width:${x.cost?x[k]/x.cost*100:0}%;background:var(${c})"></i>`;
+    return `<div class="item"><div class="n">${esc(x.name)}<div class="s">${x.sub||x.requests+' requests'}</div></div>
+    <div class="stack" style="width:${Math.max(3,x.cost/mx*100)}%">${seg('c_in','--c-in')}${seg('c_cw','--c-cw')}${seg('c_cr','--c-cr')}${seg('c_out','--c-out')}</div>
+    <div class="r">${usd(x.cost)}<span>${nfmt(x.all)} tok</span></div></div>`}).join('')}
+function render(d){
+  D=d;const t=d.totals,p=d.prev,r=d.range;
+  $('#gen').textContent='Updated '+d.generated;
+  pills($('#pills'),S.range,x=>{S.range=x;load()});
+  const sel=$('#model');sel.innerHTML='<option value="">All models</option>'+d.all_models.map(m=>`<option ${m===S.model?'selected':''} value="${esc(m)}">${esc(m)}</option>`).join('');
+  const sv=k=>d.series.map(b=>b[k]);
+  const kpi=(k,v,dl,sp)=>`<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="d ${dl.c}">${dl.t}</div>${sp}</div>`;
+  const ch=delta(t.cache_hit*100,p.cache_hit*100,r,x=>x.toFixed(1)+' pts');
+  $('#root').innerHTML=(t.requests?'':'<div class="card empty" style="margin-bottom:14px">No Claude Code usage in this range.</div>')+`
+  <div class="grid main"><div class="card"><div class="row"><h2>Cost breakdown</h2><span class="sp"></span>
+     <div class="seg" id="metric">${[['cost','$'],['all','T'],['requests','#']].map(([k,l])=>`<button data-m="${k}" class="${S.metric===k?'on':''}" title="${{cost:'Cost',all:'Tokens',requests:'Requests'}[k]}">${l}</button>`).join('')}</div></div>
+     <div class="leg" style="margin:8px 0">${d.model_names.map(m=>`<span><b style="background:${mcolor(d.model_names,m)}"></b>${esc(m)}</span>`).join('')}</div>${chart(d,S.metric)}</div>
+   <div class="grid kpis">
+     ${kpi('Cost',usd(t.cost),delta(t.cost,p.cost,r,usd),spark(sv('cost')))}
+     ${kpi('Tokens',nfmt(t.all),delta(t.all,p.all,r,nfmt),spark(sv('all')))}
+     ${kpi('Requests',t.requests,delta(t.requests,p.requests,r,String),spark(sv('requests')))}
+     ${kpi('Cache hit rate',(t.cache_hit*100).toFixed(1)+'%',{t:ch.t,c:''},spark(sv('cache_hit')))}
+   </div></div>
+  <div class="card" style="margin-top:14px"><div class="row"><h2>Breakdown</h2><span class="sp"></span>
+    <div class="seg" id="tabs">${['sessions','models','projects'].map(k=>`<button data-t="${k}" class="${S.tab===k?'on':''}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
+    <div class="leg" style="margin:8px 0">${[['--c-in','Input'],['--c-cw','Cache write'],['--c-cr','Cache read'],['--c-out','Output']].map(([c,l])=>`<span><b style="background:var(${c})"></b>${l}</span>`).join('')}<span>· bar width = cost, split by token type</span></div>
+    ${items(d,S.tab)}</div>
+  <div class="grid bottom"><div class="card"><h2>Plan usage limits</h2>${limitsHTML(d.limits,false)}</div><div class="card"><h2 style="margin-bottom:6px">Connected tools</h2>${tools(d.status)}</div></div>`;
+  $('#metric').onclick=e=>{if(e.target.dataset.m){S.metric=e.target.dataset.m;render(D)}};
+  $('#tabs').onclick=e=>{if(e.target.dataset.t){S.tab=e.target.dataset.t;render(D)}};
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await act(b.dataset.act);load()});
 }
-function hours(h){const m=Math.max(1,...h);return `<svg viewBox="0 0 240 70">${h.map((v,i)=>`<rect x="${i*10}" y="${60-v/m*55}" width="8" height="${v/m*55}" fill="var(--acc)" rx="1"><title>${i}:00 — ${n(v)}</title></rect>`).join('')}<text x="0" y="69" font-size="8" fill="var(--mut)">0h</text><text x="108" y="69" font-size="8" fill="var(--mut)">12h</text><text x="222" y="69" font-size="8" fill="var(--mut)">23h</text></svg>`}
-function limits(l){
-  if(!l)return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="note">Not connected yet. Run <code>claude-tracker --install-statusline</code> in Terminal, then send any message in Claude Code and your session and weekly limits will appear here.</div></div>`;
-  const row=(w,name,sub)=>w?`<div><div class="t">${name}</div><div class="r">${w.expired?'Window reset':'Resets '+w.resets}</div></div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="p">${Math.round(w.pct)}% used</div>`:'';
-  const age=l.age_s<90?'just now':l.age_s<5400?Math.round(l.age_s/60)+' min ago':Math.round(l.age_s/3600)+' h ago';
-  return `<div class="card" style="margin-bottom:12px"><h2>Plan usage limits</h2><div class="lim" style="opacity:${l.stale?.55:1}">${row(l.five_hour,'Current session')}${row(l.seven_day,'Weekly · all models')}</div><div class="note">${l.stale?'<b>May be out of date</b> — ':''}Last updated from Claude Code ${age}. Refreshes whenever Claude Code is active.</div></div>`}
-function rows(list,total){return list.map(m=>`<tr><td>${esc(m.name)}<div class="bar"><i style="width:${total?m.cost/total*100:0}%"></i></div></td><td>${n(m.input+m.output+m.cache_write+m.cache_read)}</td><td>${usd(m.cost)}</td></tr>`).join('')}
-async function load(){
-  const d=await (await fetch('/api/stats?days='+$('#days').value)).json(),t=d.totals;
-  $('#gen').textContent='Updated '+d.generated+' · refreshes every 30s · ≈ cost is an estimate at API list prices, not your bill';
-  if(!t.messages){$('#root').innerHTML=limits(d.limits)+'<div class="empty">No Claude Code usage found for this period in ~/.claude/projects.</div>';return}
-  $('#root').innerHTML=limits(d.limits)+`
-  <div class="grid kpis">
-   <div class="card"><div class="k">Today</div><div class="v">${n(d.today.all)}</div><div class="s">${usd(d.today.cost)} · ${d.today.messages} msgs</div></div>
-   <div class="card"><div class="k">Total tokens</div><div class="v">${n(t.all)}</div><div class="s">${n(t.input)} in · ${n(t.output)} out</div></div>
-   <div class="card"><div class="k">Estimated cost</div><div class="v">${usd(t.cost)}</div><div class="s">${t.messages} messages · ${t.sessions} sessions</div></div>
-   <div class="card"><div class="k">Cache hit rate</div><div class="v">${(t.cache_hit*100).toFixed(0)}%</div><div class="s">${n(t.cache_read)} tokens read from cache</div></div>
-  </div>
-  <div class="grid two"><div class="card"><h2>Tokens per day</h2>${chart(d.series)}</div>
-   <div class="card"><h2>Activity by hour</h2>${hours(d.hours)}<h2 style="margin-top:18px">By model</h2><table>${rows(d.models,t.cost)}</table></div></div>
-  <div class="grid two even"><div class="card"><h2>Top projects</h2><table><tr><th>Project</th><th>Tokens</th><th>Cost</th></tr>${rows(d.projects,t.cost)}</table></div>
-   <div class="card"><h2>Recent sessions</h2><table><tr><th>Session</th><th>Tokens</th><th>Cost</th></tr>${d.sessions.slice(0,8).map(s=>`<tr><td>${esc(s.project)}<div class="s">${s.start} · ${s.minutes}m</div></td><td>${n(s.tokens)}</td><td>${usd(s.cost)}</td></tr>`).join('')}</table></div></div>`;
-}
-$('#days').onchange=load;load();setInterval(load,30000);
+async function load(){try{render(await getStats(S.range,S.model))}catch(e){$('#root').innerHTML='<div class="empty">Could not load stats.</div>'}}
+$('#model').onchange=e=>{S.model=e.target.value;load()};$('#refresh').onclick=load;
+load();setInterval(load,30000);
 </script></body></html>

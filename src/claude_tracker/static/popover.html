@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/style.css">
+<style>body{min-height:0}.lim{grid-template-columns:120px 1fr 40px;margin:8px 0 4px}.pills button{padding:4px 7px;font-size:11px}.pills{width:100%;justify-content:space-between}</style></head><body>
+<div class="pop" id="root"></div>
+<script>const TOKEN="__TOKEN__"</script><script src="/static/common.js"></script>
+<script>
+let range=getRange(),settings=false,D=null;
+const ic={power:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></svg>'};
+function render(d){
+  D=d;const t=d.totals,p=d.prev,s=d.status,dl=delta(t.cost,p.cost,range,usd);
+  const models=d.models,first=d.series[0]&&d.series[0].label,last=d.series.length?d.series[d.series.length-1].label:'';
+  $('#root').innerHTML=`
+  <div class="hd"><span style="background:var(--acc);color:#fff;border-radius:7px;padding:0 6px">✻</span>Claude Tracker<span class="st">${s.logs?'Connected':'No data yet'} <span class="dot ${s.logs?'on':''}"></span></span></div>
+  <hr><div style="font-weight:650;margin-bottom:2px">Plan usage limits</div>${limitsHTML(d.limits,true)}
+  <hr><div class="row"><b style="font-size:14px">Cost</b><span class="sub ${dl.c==='up'?'':''}">${dl.t}</span></div>
+  <div style="margin:6px 0 2px">${spark(d.series.map(b=>b.cost),54)}</div><div class="row sub"><span>${esc(first||'')}</span><span class="sp"></span><span>${esc(last)}</span></div>
+  <div class="pills" id="pills" style="margin:10px 0 8px"></div>
+  <table><tr><th><b style="color:var(--fg);font-size:14px">Usage</b> <span class="sub">${range==='all'?'all time':'last '+LONG[range]}</span></th><th>Tokens</th><th>Cost</th></tr>
+   ${models.map(m=>`<tr><td>${esc(m.name.replace(/^claude-/,''))}<span class="tag">Anthropic</span></td><td>${nfmt(m.all)}</td><td>${usd(m.cost)}</td></tr>`).join('')||'<tr><td colspan="3" class="sub">No usage in this range.</td></tr>'}
+   <tr class="tot"><td>Total</td><td>${nfmt(t.all)}</td><td>${usd(t.cost)}</td></tr></table>
+  <hr><button class="link" id="open">Open Dashboard</button>
+  ${settings?`<hr><div class="sw"><span>Plan limits hook</span><button class="btn" data-act="${s.hook?'statusline_off':'statusline_on'}">${s.hook?'On · turn off':'Set up'}</button></div>
+   <div class="sw"><span>Start at login</span><button class="btn" data-act="${s.login?'login_off':'login_on'}">${s.login?'On · turn off':'Turn on'}</button></div>`:''}
+  <hr><div class="icons"><button class="ib" id="rf" title="Refresh">↻</button><span class="sp"></span><button class="ib" id="gear" title="Settings">⚙︎</button>${inApp()?`<button class="ib" id="quit" title="Quit Claude Tracker">${ic.power}</button>`:''}</div>`;
+  pills($('#pills'),range,r=>{range=r;load()});
+  $('#open').onclick=()=>{if(!native('openDashboard'))location.href='/'};
+  $('#rf').onclick=load;$('#gear').onclick=()=>{settings=!settings;render(D)};
+  const q=$('#quit');if(q)q.onclick=()=>native('quit');
+  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await act(b.dataset.act);load()});
+  requestAnimationFrame(()=>native('h:'+Math.ceil(document.body.scrollHeight)));
+}
+async function load(){try{render(await getStats(range))}catch(e){$('#root').textContent='Could not load stats.'}}
+window.refresh=()=>{range=getRange();load()};
+load();setInterval(load,30000);
+</script></body></html>

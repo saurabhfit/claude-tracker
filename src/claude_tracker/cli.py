@@ -69,7 +69,7 @@ def main() -> None:
         return
 
     if a.summary:
-        s = compute(a.days)
+        s = compute(f"{a.days}d")
         t, lim = s["totals"], s["limits"]
         print(f"Claude Code usage, last {a.days} days")
         if lim:
@@ -78,7 +78,7 @@ def main() -> None:
                     print(f"  plan {name}  : {lim[k]['pct']:.0f}% used, resets {lim[k]['resets']}")
         print(f"  total tokens : {_fmt(t['all'])}  (in {_fmt(t['input'])}, out {_fmt(t['output'])}, "
               f"cache write {_fmt(t['cache_write'])}, cache read {_fmt(t['cache_read'])})")
-        print(f"  est. cost    : ${t['cost']:.2f}   sessions: {t['sessions']}   messages: {t['messages']}")
+        print(f"  est. cost    : ${t['cost']:.2f}   sessions: {t['sessions']}   requests: {t['requests']}")
         for m in s["models"]:
             print(f"  {m['name']:<28} ${m['cost']:.2f}")
         return
