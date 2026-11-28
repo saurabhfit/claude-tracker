@@ -16,7 +16,7 @@ const native=m=>{try{window.webkit.messageHandlers.native.postMessage(m);return 
 const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.native);
 async function getStats(range,model){const q=new URLSearchParams({range});if(model)q.set('model',model);return(await fetch('/api/stats?'+q)).json()}
 async function act(name){const r=await fetch('/api/action',{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify({name})});return r.json()}
-function pills(el,cur,cb){el.innerHTML=RANGES.map(r=>`<button class="${r===cur?'on':''}" data-r="${r}">${r==='all'?'All':r}</button>`).join('');
+function pills(el,cur,cb){el.innerHTML=RANGES.map(r=>`<button class="${r===cur?'on':''}" data-r="${r}">${r.toUpperCase()}</button>`).join('');
   el.onclick=e=>{const r=e.target.dataset&&e.target.dataset.r;if(r){setRange(r);cb(r)}}}
 function spark(vals,h=46,color='var(--acc)'){
   const W=300,m=Math.max(...vals,1e-9),n=Math.max(vals.length-1,1);
@@ -25,8 +25,8 @@ function spark(vals,h=46,color='var(--acc)'){
   return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" style="height:${h}px"><path d="${line} L${W} ${h} L0 ${h} Z" fill="${color}" opacity=".12"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
 function delta(cur,prev,range,f){
   if(range==='all')return{t:'',c:''};
-  if(!prev)return{t:`no usage in the previous period`,c:''};
-  const d=cur-prev;return{t:`${d>=0?'+':'−'}${f(Math.abs(d))} vs previous period`,c:''}}
+  if(!prev)return{t:`no traffic previous ${LONG[range]}`,c:''};
+  const d=cur-prev;return{t:`${d>=0?'+':'−'}${f(Math.abs(d))} vs prior ${LONG[range]}`,c:d>0?'up':'dn'}}
 function ago(sec){return sec<90?'just now':sec<5400?Math.round(sec/60)+' min ago':Math.round(sec/3600)+' h ago'}
 function limitsHTML(l,compact,live){
   if(!l)return `<div class="note">Plan limits aren't connected yet. ${compact?'Open Settings (⚙) below to turn on live usage or the Claude Code hook.':'Turn on “Live account usage” or the “Plan limits hook” under Connected tools.'}</div>`;

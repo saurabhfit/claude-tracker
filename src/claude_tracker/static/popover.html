@@ -11,7 +11,7 @@ function render(d){
   const models=d.models,first=d.series[0]&&d.series[0].label,last=d.series.length?d.series[d.series.length-1].label:'';
   $('#root').innerHTML=`
   <div class="hd"><span style="background:var(--acc);color:#fff;border-radius:7px;padding:0 6px">✻</span>Claude Tracker<span class="st">${s.logs?'Connected':'No data yet'} <span class="dot ${s.logs?'on':''}"></span></span></div>
-  <hr><div style="font-weight:500;margin-bottom:2px">Plan usage limits</div>${limitsHTML(d.limits,true,s.live)}
+  <hr><div style="font-weight:650;margin-bottom:2px">Plan usage limits</div>${limitsHTML(d.limits,true,s.live)}
   <hr><div class="row"><b style="font-size:14px">Cost</b><span class="sub ${dl.c==='up'?'':''}">${dl.t}</span></div>
   <div style="margin:6px 0 2px">${spark(d.series.map(b=>b.cost),54)}</div><div class="row sub"><span>${esc(first||'')}</span><span class="sp"></span><span>${esc(last)}</span></div>
   <div class="pills" id="pills" style="margin:10px 0 8px"></div>

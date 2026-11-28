@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en" data-theme="__THEME__"><head><meta charset="utf-8"><title>Claude Tracker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/style.css"></head><body>
 <div class="wrap">
- <div class="row"><div><h1>Usage</h1><div class="sub">Tokens and cost come from Claude Code on this Mac. Plan limits cover your whole account.</div></div><div class="sp"></div><span class="live" id="livebadge"><i></i><span>Estimated</span></span></div>
+ <div class="row"><div><h1>✻ Usage Breakdown</h1><div class="sub">Token and cost stats come from Claude Code on this Mac; plan limits cover your whole account. ≈ cost is an estimate at API list prices, not your bill.</div></div><div class="sp"></div><span class="live" id="livebadge"><i></i><span>Auto-refresh</span></span></div>
  <div class="bar-top"><div class="pills" id="pills"></div><select id="model"></select><span class="sp"></span><span id="themehost"></span><span class="sub" id="gen"></span><button class="btn" id="refresh">Refresh</button></div>
  <div id="root"></div>
 </div>
@@ -23,46 +23,41 @@ function chart(d,metric){
   return `<svg viewBox="0 0 ${W} ${H}">${g}</svg>`}
 function tools(s){
   const t=(n,sub,on,label,btn)=>`<div class="tool"><span class="dot ${on?'on':''}"></span><div class="sp"><div class="n">${n}</div><div class="s">${sub}</div></div><span class="sub">${label}</span>${btn?`<button class="btn" data-act="${btn[1]}">${btn[0]}</button>`:''}</div>`;
-  return t('Claude Code','Usage logs in ~/.claude',s.logs,s.logs?'Connected':'No data')
-   +t('Plan limits hook','Status line hook in Claude Code',s.hook,s.hook?'Connected':'Not set up',s.hook?['Remove','statusline_off']:['Set up','statusline_on'])
-   +t('Live account usage','Exact plan usage across claude.ai and Claude Code. Reads your Claude Code login from the keychain (macOS asks) and sends it only to Anthropic',s.live.enabled,s.live.enabled?(s.live.state==='ok'?'Live':s.live.message||'Waiting'):'Off',s.live.enabled?['Turn off','live_off']:['Turn on','live_on'])
-   +t('Start at login','Show the menu bar icon at login',s.login,s.login?'On':'Off',s.login?['Turn off','login_off']:['Turn on','login_on'])}
+  return t('Claude Code','Reads usage logs in ~/.claude',s.logs,s.logs?'Connected':'No data yet')
+   +t('Plan limits hook','Status line hook in Claude Code settings',s.hook,s.hook?'Connected':'Not set up',s.hook?['Remove','statusline_off']:['Set up','statusline_on'])
+   +t('Live account usage','Exact plan usage across claude.ai and Claude Code. Uses your Claude Code login from the keychain (macOS will ask); sent only to Anthropic',s.live.enabled,s.live.enabled?(s.live.state==='ok'?'Live':s.live.message||'Waiting…'):'Off',s.live.enabled?['Turn off','live_off']:['Turn on','live_on'])
+   +t('Start at login','Show the menu bar icon after you log in',s.login,s.login?'On':'Off',s.login?['Turn off','login_off']:['Turn on','login_on'])}
 function items(d,tab){
   const list=d[tab],mx=Math.max(...list.map(x=>x.cost),1e-9);
-  if(!list.length)return '<div class="empty">No usage in this range</div>';
+  if(!list.length)return '<div class="empty">No usage in this range.</div>';
   return list.map(x=>{const seg=(k,c)=>`<i style="width:${x.cost?x[k]/x.cost*100:0}%;background:var(${c})"></i>`;
     return `<div class="item"><div class="n">${esc(x.name)}<div class="s">${x.sub||x.requests+' requests'}</div></div>
     <div class="stack" style="width:${Math.max(3,x.cost/mx*100)}%">${seg('c_in','--c-in')}${seg('c_cw','--c-cw')}${seg('c_cr','--c-cr')}${seg('c_out','--c-out')}</div>
     <div class="r">${usd(x.cost)}<span>${nfmt(x.all)} tok</span></div></div>`}).join('')}
-function gauges(l,live){
-  if(!l)return '<div class="card note">Plan limits are not connected. Turn on Live account usage or the Plan limits hook under Connected tools.</div>';
-  const g=(w,name)=>w?`<div class="card gauge"><div class="t">${esc(name)}</div><div class="big">${Math.round(w.pct)}%</div><div class="track"><i class="${w.pct>=85?'hot':''}" style="width:${Math.min(100,w.pct)}%"></i></div><div class="r">${w.expired?'Window reset':'Resets '+esc(w.resets)}</div></div>`:'';
-  const src=l.source==='live'?`Live from your account, covering claude.ai and Claude Code. Updated ${ago(l.age_s)}`:`${l.stale?'May be out of date. ':''}From Claude Code only, updated ${ago(l.age_s)}`;
-  const err=live&&live.enabled&&live.state!=='ok'&&live.message?` Live usage: ${esc(live.message)}`:'';
-  return `<div class="grid gauges">${g(l.five_hour,'Current session')}${g(l.seven_day,'Weekly, all models')}${(l.models||[]).map(m=>g(m,m.name.replace('Weekly · ','Weekly, '))).join('')}</div><div class="note" style="margin-top:12px">${src}.${err}</div>`}
 function render(d){
   D=d;const t=d.totals,p=d.prev,r=d.range;applyTheme(d.theme);$('#themehost').innerHTML=themeSeg(d.theme);bindThemes(load);
   $('#gen').textContent='Updated '+d.generated;
-  const lv=d.limits&&d.limits.source==='live'&&!d.limits.stale;$('#livebadge i').style.background=lv?'var(--good)':'var(--mut)';$('#livebadge span').textContent=lv?'Live from your account':'Estimated from Claude Code';
+  const lv=d.limits&&d.limits.source==='live'&&!d.limits.stale;$('#livebadge i').style.background=lv?'var(--good)':'var(--mut)';$('#livebadge span').textContent=lv?'Live account usage':'Auto-refresh';
   pills($('#pills'),S.range,x=>{S.range=x;load()});
   const sel=$('#model');sel.innerHTML='<option value="">All models</option>'+d.all_models.map(m=>`<option ${m===S.model?'selected':''} value="${esc(m)}">${esc(m)}</option>`).join('');
-  const kpi=(k,v,dl)=>`<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${dl.t}</div></div>`;
+  const sv=k=>d.series.map(b=>b[k]);
+  const kpi=(k,v,dl,sp)=>`<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="d ${dl.c}">${dl.t}</div>${sp}</div>`;
   const ch=delta(t.cache_hit*100,p.cache_hit*100,r,x=>x.toFixed(1)+' pts');
-  $('#root').innerHTML=gauges(d.limits,d.status.live)+(t.requests?'':'<div class="card empty" style="margin-top:12px">No Claude Code usage in this range</div>')+`
-  <div class="grid main"><div class="card"><div class="row"><h2>Usage over time</h2><span class="sp"></span>
-     <div class="seg" id="metric">${[['cost','Cost'],['all','Tokens'],['requests','Requests']].map(([k,l])=>`<button data-m="${k}" class="${S.metric===k?'on':''}">${l}</button>`).join('')}</div></div>
-     <div class="leg" style="margin:12px 0">${d.model_names.map(m=>`<span><b style="background:${mcolor(d.model_names,m)}"></b>${esc(m)}</span>`).join('')}</div>${chart(d,S.metric)}<div class="note" style="margin-top:12px">Cost is an estimate at API list prices, not your bill</div></div>
+  $('#root').innerHTML=(t.requests?'':'<div class="card empty" style="margin-bottom:14px">No Claude Code usage in this range.</div>')+`
+  <div class="grid main"><div class="card"><div class="row"><h2>Cost breakdown</h2><span class="sp"></span>
+     <div class="seg" id="metric">${[['cost','$'],['all','T'],['requests','#']].map(([k,l])=>`<button data-m="${k}" class="${S.metric===k?'on':''}" title="${{cost:'Cost',all:'Tokens',requests:'Requests'}[k]}">${l}</button>`).join('')}</div></div>
+     <div class="leg" style="margin:8px 0">${d.model_names.map(m=>`<span><b style="background:${mcolor(d.model_names,m)}"></b>${esc(m)}</span>`).join('')}</div>${chart(d,S.metric)}</div>
    <div class="grid kpis">
-     ${kpi('Cost',usd(t.cost),delta(t.cost,p.cost,r,usd))}
-     ${kpi('Tokens',nfmt(t.all),delta(t.all,p.all,r,nfmt))}
-     ${kpi('Requests',t.requests,delta(t.requests,p.requests,r,String))}
-     ${kpi('Cache hit rate',(t.cache_hit*100).toFixed(1)+'%',{t:ch.t})}
+     ${kpi('Cost',usd(t.cost),delta(t.cost,p.cost,r,usd),spark(sv('cost')))}
+     ${kpi('Tokens',nfmt(t.all),delta(t.all,p.all,r,nfmt),spark(sv('all')))}
+     ${kpi('Requests',t.requests,delta(t.requests,p.requests,r,String),spark(sv('requests')))}
+     ${kpi('Cache hit rate',(t.cache_hit*100).toFixed(1)+'%',{t:ch.t,c:''},spark(sv('cache_hit')))}
    </div></div>
-  <div class="card" style="margin-top:12px"><div class="row"><h2>Breakdown</h2><span class="sp"></span>
+  <div class="card" style="margin-top:14px"><div class="row"><h2>Breakdown</h2><span class="sp"></span>
     <div class="seg" id="tabs">${['sessions','models','projects'].map(k=>`<button data-t="${k}" class="${S.tab===k?'on':''}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div></div>
-    <div class="leg" style="margin:12px 0">${[['--c-in','Input'],['--c-cw','Cache write'],['--c-cr','Cache read'],['--c-out','Output']].map(([c,l])=>`<span><b style="background:var(${c})"></b>${l}</span>`).join('')}<span>Bar length is cost, split by token type</span></div>
+    <div class="leg" style="margin:8px 0">${[['--c-in','Input'],['--c-cw','Cache write'],['--c-cr','Cache read'],['--c-out','Output']].map(([c,l])=>`<span><b style="background:var(${c})"></b>${l}</span>`).join('')}<span>· bar width = cost, split by token type</span></div>
     ${items(d,S.tab)}</div>
-  <div class="card bottom"><h2 style="margin-bottom:8px">Connected tools</h2>${tools(d.status)}</div>`;
+  <div class="grid bottom"><div class="card"><h2>Plan usage limits</h2>${limitsHTML(d.limits,false,d.status.live)}</div><div class="card"><h2 style="margin-bottom:6px">Connected tools</h2>${tools(d.status)}</div></div>`;
   $('#metric').onclick=e=>{if(e.target.dataset.m){S.metric=e.target.dataset.m;render(D)}};
   $('#tabs').onclick=e=>{if(e.target.dataset.t){S.tab=e.target.dataset.t;render(D)}};
   document.querySelectorAll('[data-act]').forEach(b=>b.onclick=async()=>{b.disabled=true;await act(b.dataset.act);load();setTimeout(load,4000);setTimeout(load,12000)});
