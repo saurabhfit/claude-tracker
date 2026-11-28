@@ -25,7 +25,7 @@ function spark(vals,h=46,color='var(--acc)'){
   return `<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" style="height:${h}px"><path d="${line} L${W} ${h} L0 ${h} Z" fill="${color}" opacity=".12"/><path d="${line}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`}
 function delta(cur,prev,range,f){
   if(range==='all')return{t:'',c:''};
-  if(!prev)return{t:`No earlier data`,c:''};
+  if(!prev)return{t:`no usage in the previous period`,c:''};
   const d=cur-prev;return{t:`${d>=0?'+':'−'}${f(Math.abs(d))} vs previous period`,c:''}}
 function ago(sec){return sec<90?'just now':sec<5400?Math.round(sec/60)+' min ago':Math.round(sec/3600)+' h ago'}
 function limitsHTML(l,compact,live){
