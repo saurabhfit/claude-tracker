@@ -1,8 +1,8 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Claude Tracker</title>
+<!DOCTYPE html><html lang="en" data-theme="__THEME__"><head><meta charset="utf-8"><title>Claude Tracker</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/static/style.css"></head><body>
 <div class="wrap">
  <div class="row"><div><h1>✻ Usage Breakdown</h1><div class="sub">Token and cost stats come from Claude Code on this Mac; plan limits cover your whole account. ≈ cost is an estimate at API list prices, not your bill.</div></div><div class="sp"></div><span class="live" id="livebadge"><i></i><span>Auto-refresh</span></span></div>
- <div class="bar-top"><div class="pills" id="pills"></div><select id="model"></select><span class="sp"></span><span class="sub" id="gen"></span><button class="btn" id="refresh">Refresh</button></div>
+ <div class="bar-top"><div class="pills" id="pills"></div><select id="model"></select><span class="sp"></span><span id="themehost"></span><span class="sub" id="gen"></span><button class="btn" id="refresh">Refresh</button></div>
  <div id="root"></div>
 </div>
 <script>const TOKEN="__TOKEN__"</script><script src="/static/common.js"></script>
@@ -35,7 +35,7 @@ function items(d,tab){
     <div class="stack" style="width:${Math.max(3,x.cost/mx*100)}%">${seg('c_in','--c-in')}${seg('c_cw','--c-cw')}${seg('c_cr','--c-cr')}${seg('c_out','--c-out')}</div>
     <div class="r">${usd(x.cost)}<span>${nfmt(x.all)} tok</span></div></div>`}).join('')}
 function render(d){
-  D=d;const t=d.totals,p=d.prev,r=d.range;
+  D=d;const t=d.totals,p=d.prev,r=d.range;applyTheme(d.theme);$('#themehost').innerHTML=themeSeg(d.theme);bindThemes(load);
   $('#gen').textContent='Updated '+d.generated;
   const lv=d.limits&&d.limits.source==='live'&&!d.limits.stale;$('#livebadge i').style.background=lv?'var(--good)':'var(--mut)';$('#livebadge span').textContent=lv?'Live account usage':'Auto-refresh';
   pills($('#pills'),S.range,x=>{S.range=x;load()});

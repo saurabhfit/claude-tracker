@@ -15,9 +15,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-from . import limits
+from . import config, limits
 
 URL = "https://api.anthropic.com/api/oauth/usage"
 SERVICE = "Claude Code-credentials"
@@ -34,25 +33,12 @@ class LiveError(Exception):
     """Message is safe to show the user (never contains the token)."""
 
 
-def _cfg() -> Path:
-    return Path.home() / ".config" / "claude-tracker" / "config.json"
-
-
 def enabled() -> bool:
-    try:
-        return bool(json.loads(_cfg().read_text()).get("live_usage"))
-    except (OSError, ValueError, AttributeError):
-        return False
+    return bool(config.get("live_usage"))
 
 
 def set_enabled(on: bool) -> str:
-    try:
-        cfg = json.loads(_cfg().read_text())
-    except (OSError, ValueError):
-        cfg = {}
-    cfg["live_usage"] = bool(on)
-    _cfg().parent.mkdir(parents=True, exist_ok=True)
-    _cfg().write_text(json.dumps(cfg, indent=2) + "\n")
+    config.set("live_usage", bool(on))
     with _lock:
         _s.update(data=None, at=0.0, err=None, err_at=0.0, token=None, exp=0.0)
     if on:

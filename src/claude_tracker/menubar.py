@@ -49,7 +49,7 @@ def run(self_test: str | None = None) -> None:
                 NSApplication.sharedApplication().terminate_(None)
             elif body.startswith("h:"):  # popover reports its content height
                 try:
-                    d.pop.setContentSize_(NSMakeSize(POP_W, max(300, min(760, int(body[2:])))))
+                    d.pop.setContentSize_(NSMakeSize(POP_W, max(300, min(860, int(body[2:])))))
                 except ValueError:
                     pass
 

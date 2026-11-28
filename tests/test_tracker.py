@@ -174,3 +174,24 @@ def test_live_normalize_token_and_toggle(home, monkeypatch):
     assert "OFF" in live.set_enabled(False) and not live.enabled()
     cfg = home / ".config" / "claude-tracker" / "config.json"
     assert "SECRET" not in cfg.read_text()
+
+
+def test_theme_config_api_and_page_injection(home):
+    import urllib.request
+    from claude_tracker import config, server
+    assert config.theme() == "auto"
+    assert config.set_theme("nope") == "Unknown theme." and config.theme() == "auto"
+    config.set_theme("glass-dark")
+    assert config.theme() == "glass-dark" and stats.compute("24h")["theme"] == "glass-dark"
+    config.set("live_usage", True)  # themes and other settings must not clobber each other
+    config.set_theme("glass-light")
+    assert config.get("live_usage") is True and config.theme() == "glass-light"
+    srv, url = server.start()
+    for page in ("", "popover"):
+        html = urllib.request.urlopen(url + page).read().decode()
+        assert 'data-theme="glass-light"' in html and "__THEME__" not in html
+    tok = server.TOKEN
+    req = urllib.request.Request(url + "api/action", data=b'{"name":"theme_auto"}', headers={"X-Token": tok})
+    urllib.request.urlopen(req)
+    assert config.theme() == "auto"
+    srv.shutdown()

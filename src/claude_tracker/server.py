@@ -8,14 +8,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
-from . import limits, live, login
+from . import config, limits, live, login
 from .stats import RANGES, compute
 
 PAGES = {"/": "index.html", "/index.html": "index.html", "/popover": "popover.html"}
 ASSETS = {"/static/style.css": ("style.css", "text/css"), "/static/common.js": ("common.js", "text/javascript")}
 ACTIONS = {"statusline_on": limits.install_statusline, "statusline_off": limits.uninstall_statusline,
            "login_on": login.install, "login_off": login.uninstall,
-           "live_on": lambda: live.set_enabled(True), "live_off": lambda: live.set_enabled(False)}
+           "live_on": lambda: live.set_enabled(True), "live_off": lambda: live.set_enabled(False),
+           **{f"theme_{t}": (lambda t=t: config.set_theme(t)) for t in config.THEMES}}
 TOKEN = secrets.token_urlsafe(16)  # pages embed this; actions require it, so other websites can't trigger them
 
 
@@ -50,7 +51,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(json.dumps(compute(rng if rng in RANGES else "24h", q.get("model", [None])[0] or None)).encode(),
                        "application/json")
         elif u.path in PAGES:
-            html = self._read(PAGES[u.path]).replace(b"__TOKEN__", TOKEN.encode())
+            html = self._read(PAGES[u.path]).replace(b"__TOKEN__", TOKEN.encode()).replace(
+                b"__THEME__", config.theme().encode())
             self._send(html, "text/html; charset=utf-8")
         elif u.path in ASSETS:
             name, ctype = ASSETS[u.path]

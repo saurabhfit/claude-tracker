@@ -8,7 +8,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import limits, live, login
+from . import config, limits, live, login
 from .parser import Record, load_records
 
 # USD per million tokens: (input, output). Cache write = 1.25x input, read = 0.1x input.
@@ -152,7 +152,7 @@ def compute(rng: str = "30d", model: str | None = None, records: list[Record] | 
     models = ranked(by_model)
     sess_list = sorted(sessions.items(), key=lambda kv: kv[1]["end"], reverse=True)[:15]
     return {
-        "range": rng, "model": model, "generated": now.strftime("%H:%M:%S"),
+        "range": rng, "model": model, "theme": config.theme(), "generated": now.strftime("%H:%M:%S"),
         "totals": {**_fin(totals), "sessions": len(sessions)},
         "prev": _fin(prev),
         "series": out_series,
