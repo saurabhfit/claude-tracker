@@ -6,7 +6,7 @@ const nfmt=x=>x>=1e9?(x/1e9).toFixed(2)+'B':x>=1e6?(x/1e6).toFixed(1)+'M':x>=1e3
 const usd=x=>'≈$'+(x<10?x.toFixed(2):x.toFixed(0));
 const MC=[1,2,3,4,5,6].map(i=>`var(--m${i})`);
 const mcolor=(names,n)=>MC[Math.max(0,names.indexOf(n))%MC.length];
-const THEME_NAMES=[['auto','Auto'],['glass-light','Glass Light'],['glass-dark','Glass Dark']];
+const THEME_NAMES=[['dark','Dark'],['glass-light','Glass Light']];
 const applyTheme=t=>{if(t)document.documentElement.dataset.theme=t};
 const themeSeg=cur=>`<div class="seg themes" id="themeseg">${THEME_NAMES.map(([k,l])=>`<button data-theme-pick="${k}" class="${k===cur?'on':''}">${l}</button>`).join('')}</div>`;
 function bindThemes(cb){const el=document.getElementById('themeseg');if(!el)return;el.onclick=async e=>{const t=e.target.dataset.themePick;if(!t)return;applyTheme(t);await act('theme_'+t);cb()}}

@@ -179,19 +179,22 @@ def test_live_normalize_token_and_toggle(home, monkeypatch):
 def test_theme_config_api_and_page_injection(home):
     import urllib.request
     from claude_tracker import config, server
-    assert config.theme() == "auto"
-    assert config.set_theme("nope") == "Unknown theme." and config.theme() == "auto"
-    config.set_theme("glass-dark")
-    assert config.theme() == "glass-dark" and stats.compute("24h")["theme"] == "glass-dark"
-    config.set("live_usage", True)  # themes and other settings must not clobber each other
+    assert config.theme() == "dark"
+    assert config.set_theme("nope") == "Unknown theme." and config.theme() == "dark"
+    for old in ("auto", "glass-dark"):  # themes from earlier versions fall back to the default
+        config.set("theme", old)
+        assert config.theme() == "dark"
     config.set_theme("glass-light")
+    assert config.theme() == "glass-light" and stats.compute("24h")["theme"] == "glass-light"
+    config.set("live_usage", True)  # themes and other settings must not clobber each other
+    config.set_theme("dark"); config.set_theme("glass-light")
     assert config.get("live_usage") is True and config.theme() == "glass-light"
     srv, url = server.start()
     for page in ("", "popover"):
         html = urllib.request.urlopen(url + page).read().decode()
         assert 'data-theme="glass-light"' in html and "__THEME__" not in html
     tok = server.TOKEN
-    req = urllib.request.Request(url + "api/action", data=b'{"name":"theme_auto"}', headers={"X-Token": tok})
+    req = urllib.request.Request(url + "api/action", data=b'{"name":"theme_dark"}', headers={"X-Token": tok})
     urllib.request.urlopen(req)
-    assert config.theme() == "auto"
+    assert config.theme() == "dark"
     srv.shutdown()

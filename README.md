@@ -22,10 +22,9 @@ uv tool install git+https://github.com/saurabhfit/claude-tracker
 
 ## Themes
 
-Three looks, switchable from the popover's ⚙ or the dashboard toolbar (saved in `~/.config/claude-tracker/config.json`):
-**Auto** (follows macOS light/dark), **Glass Light** and **Glass Dark** (a Liquid Glass-style look: frosted translucent
-panels, bright edge highlights, system colours). The glass themes are a CSS imitation of the macOS look, not the
-system material itself.
+Two looks, switchable from the popover's ⚙ or the dashboard toolbar (saved in `~/.config/claude-tracker/config.json`):
+**Dark** (default) and **Glass Light** (a Liquid Glass-style look: frosted translucent panels, bright edge highlights,
+system colours). Glass Light is a CSS imitation of the macOS look, not the system material itself.
 
 ## Set up
 

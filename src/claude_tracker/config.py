@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-THEMES = ("auto", "glass-light", "glass-dark")
+THEMES = ("dark", "glass-light")  # default: dark. Older saved values ("auto", "glass-dark") fall back to it
 
 
 def _path() -> Path:
@@ -31,8 +31,8 @@ def set(key: str, value) -> None:  # noqa: A001
 
 
 def theme() -> str:
-    t = get("theme", "auto")
-    return t if t in THEMES else "auto"
+    t = get("theme", "dark")
+    return t if t in THEMES else "dark"
 
 
 def set_theme(t: str) -> str:
