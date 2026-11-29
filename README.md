@@ -51,7 +51,9 @@ Two sources, best one wins:
    your plan (claude.ai, desktop, Claude Code, other devices), plus per-model weekly limits when Anthropic reports them.
    How: it reads the login token Claude Code keeps in your macOS keychain (macOS asks you to allow it), and asks
    Anthropic's own server for your usage. The token stays in memory, is sent only to `api.anthropic.com`, and is
-   never written to disk, logged or displayed. It never refreshes or changes your login. **The endpoint is
+   never written to disk, logged or displayed. The app never refreshes or changes your login itself: if it has
+   expired, the app runs one tiny `claude -p` prompt (at most every 30 minutes, using a little of your usage) so
+   Claude Code renews it, then retries. **The endpoint is
    undocumented and may change**; if it fails the app falls back to source 2 and says why. Turn off any time with
    `--disable-live-usage`. Quick test: `claude-tracker --live-check`.
 2. **Claude Code status line hook.** `--install-statusline` saves the numbers Claude Code passes to its status

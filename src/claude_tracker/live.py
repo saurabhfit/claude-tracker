@@ -3,14 +3,18 @@
 How it works (off by default): reads the login token Claude Code keeps in the macOS keychain
 ("Claude Code-credentials"; macOS asks you to allow it), and asks Anthropic's own server
 (https://api.anthropic.com/api/oauth/usage) for your usage. The token is only held in memory, is sent only to
-that one Anthropic host, and is never written to disk, logged or shown. We never refresh or modify the login.
+that one Anthropic host, and is never written to disk, logged or shown. We never touch the login ourselves: when it has
+expired we run one tiny `claude -p` command (at most every 30 min) so Claude Code itself renews it, then retry.
 NOTE: this endpoint is undocumented (found via community tools) and may change without notice; on any
 failure we silently fall back to the status-line numbers.
 """
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.error
@@ -23,14 +27,20 @@ SERVICE = "Claude Code-credentials"
 TTL = 120          # seconds between successful fetches
 ERR_BACKOFF = 180  # seconds to wait after a failure
 MAX_AGE = 600      # live data older than this is not shown as current
+RENEW_COOLDOWN = 1800  # at most one automatic login renewal per 30 min
 MODELS = (("seven_day_opus", "Weekly · Opus"), ("seven_day_sonnet", "Weekly · Sonnet"))
 
 _lock = threading.Lock()
-_s: dict = {"data": None, "at": 0.0, "err": None, "err_at": 0.0, "busy": False, "token": None, "exp": 0.0}
+_s: dict = {"data": None, "at": 0.0, "err": None, "err_at": 0.0, "busy": False, "token": None, "exp": 0.0,
+                "renew_at": 0.0, "renewing": False}
 
 
 class LiveError(Exception):
     """Message is safe to show the user (never contains the token)."""
+
+
+class LoginExpired(LiveError):
+    """The Claude Code login is expired or rejected; Claude Code can renew it."""
 
 
 def enabled() -> bool:
@@ -70,7 +80,7 @@ def _token() -> str:
         raise LiveError("Couldn't read the Claude Code login (unexpected format)") from None
     exp = exp / 1000 if isinstance(exp, (int, float)) else 0
     if exp and exp < now:
-        raise LiveError("Your Claude Code login has expired. Use Claude Code once to refresh it")
+        raise LoginExpired("Your Claude Code login has expired. Use Claude Code once to refresh it")
     _s["token"], _s["exp"] = tok, exp or now + 300
     return tok
 
@@ -84,7 +94,7 @@ def _fetch(token: str) -> dict:
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
             _s["token"] = None
-            raise LiveError("Anthropic rejected the login token. Use Claude Code once to refresh it") from None
+            raise LoginExpired("Anthropic rejected the login token. Use Claude Code once to refresh it") from None
         raise LiveError("Rate limited by Anthropic; will retry later" if e.code == 429
                         else f"Anthropic returned an error ({e.code})") from None
     except (urllib.error.URLError, OSError, TimeoutError):
@@ -96,9 +106,49 @@ def _fetch(token: str) -> dict:
     return data
 
 
+def _claude_bin() -> str | None:
+    """Find the claude CLI; a menu bar app launched at login has a minimal PATH, so also try usual spots."""
+    home = os.path.expanduser("~")
+    dirs = [f"{home}/.local/bin", f"{home}/.claude/local", f"{home}/.npm-global/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+    return shutil.which("claude") or shutil.which("claude", path=os.pathsep.join(dirs))
+
+
+def _renew() -> bool:
+    """Ask Claude Code itself to renew its login by running one tiny prompt. Rate limited; never raises."""
+    now = time.time()
+    with _lock:
+        if now - _s["renew_at"] < RENEW_COOLDOWN:
+            return False
+        _s.update(renew_at=now, renewing=True)
+    try:
+        exe = _claude_bin()
+        if not exe:
+            return False
+        env = dict(os.environ, PATH=os.pathsep.join([os.path.dirname(exe), os.environ.get("PATH", "/usr/bin:/bin")]))
+        with tempfile.TemporaryDirectory() as cwd:
+            for extra in (["--model", "haiku"], []):
+                try:
+                    r = subprocess.run([exe, "-p", "reply with ok", *extra], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                       capture_output=True, timeout=90)
+                except (OSError, subprocess.TimeoutExpired):
+                    return False
+                if r.returncode == 0:
+                    with _lock:
+                        _s.update(token=None, exp=0.0)
+                    return True
+        return False
+    finally:
+        _s["renewing"] = False
+
+
 def _work() -> None:
     try:
-        data = _fetch(_token())
+        try:
+            data = _fetch(_token())
+        except LoginExpired:
+            if not _renew():
+                raise
+            data = _fetch(_token())
         with _lock:
             _s.update(data=data, at=time.time(), err=None)
     except LiveError as e:
@@ -168,4 +218,4 @@ def status() -> dict:
         return {"enabled": True, "state": "ok", "message": ""}
     if err:
         return {"enabled": True, "state": "error", "message": err}
-    return {"enabled": True, "state": "waiting", "message": "Waiting for keychain permission or first reading…" if busy else ""}
+    return {"enabled": True, "state": "waiting", "message": ("Renewing the Claude Code login…" if _s["renewing"] else "Waiting for keychain permission or first reading…") if busy else ""}

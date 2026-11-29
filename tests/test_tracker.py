@@ -198,3 +198,31 @@ def test_theme_config_api_and_page_injection(home):
     urllib.request.urlopen(req)
     assert config.theme() == "dark"
     srv.shutdown()
+
+
+def test_live_auto_renews_expired_login(home, monkeypatch):
+    from claude_tracker import live
+    live._s.update(data=None, at=0.0, err=None, err_at=0.0, busy=False, token=None, exp=0.0, renew_at=0.0, renewing=False)
+    state = {"expired": True, "renewed": 0}
+
+    def tok():
+        if state["expired"]:
+            raise live.LoginExpired("expired")
+        return "t"
+
+    def renew_run(*a, **k):
+        state["renewed"] += 1
+        state["expired"] = False
+        return type("R", (), {"returncode": 0})()
+
+    monkeypatch.setattr(live, "_token", tok)
+    monkeypatch.setattr(live, "_fetch", lambda t: {"five_hour": {"utilization": 7, "resets_at": "2999-01-01T00:00:00Z"}})
+    monkeypatch.setattr(live, "_claude_bin", lambda: "/bin/claude")
+    monkeypatch.setattr(live.subprocess, "run", renew_run)
+    live._work()
+    assert state["renewed"] == 1 and live._s["data"] and live._s["err"] is None
+    # cooldown: a second expiry within 30 min must not spawn claude again
+    state["expired"] = True
+    live._s.update(data=None)
+    live._work()
+    assert state["renewed"] == 1 and "expired" in live._s["err"]
